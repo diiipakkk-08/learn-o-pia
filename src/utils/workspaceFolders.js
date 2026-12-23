@@ -111,13 +111,18 @@ export function getWorkspaceFolders(userId = 'guest') {
           }
         });
 
-        // 4. Ensure Academic has Semesters and NO root items
+        // 4. Ensure Academic has Semesters (sorted numerically) and NO root items
         const academicFolder = folders.find((f) => f.id === 'academic');
         if (academicFolder) {
           if (!academicFolder.subfolders || academicFolder.subfolders.length === 0) {
             academicFolder.subfolders = JSON.parse(JSON.stringify(DEFAULT_WORKSPACE_FOLDERS[0].subfolders));
             changed = true;
           }
+          academicFolder.subfolders.sort((a, b) => {
+            const numA = parseInt(String(a.id || a.title || '').replace(/\D+/g, ''), 10) || 999;
+            const numB = parseInt(String(b.id || b.title || '').replace(/\D+/g, ''), 10) || 999;
+            return numA - numB;
+          });
           // Move any root items into semester 1
           if (Array.isArray(academicFolder.items) && academicFolder.items.length > 0) {
             const sem1 = academicFolder.subfolders[0];
@@ -286,14 +291,19 @@ export function profilePayloadToFolders(profile) {
 
   const base = JSON.parse(JSON.stringify(DEFAULT_WORKSPACE_FOLDERS));
 
-  // Academic: subfolders are semesters
+  // Academic: subfolders are semesters (always sorted numerically)
   const acadRoot = base.find(f => f.id === 'academic');
   if (acadRoot && fAcad) {
     if (Array.isArray(fAcad)) {
-      acadRoot.subfolders = fAcad;
+      acadRoot.subfolders = [...fAcad];
     } else if (typeof fAcad === 'object' && Array.isArray(fAcad.subfolders)) {
-      acadRoot.subfolders = fAcad.subfolders;
+      acadRoot.subfolders = [...fAcad.subfolders];
     }
+    acadRoot.subfolders.sort((a, b) => {
+      const numA = parseInt(String(a.id || a.title || '').replace(/\D+/g, ''), 10) || 999;
+      const numB = parseInt(String(b.id || b.title || '').replace(/\D+/g, ''), 10) || 999;
+      return numA - numB;
+    });
     acadRoot.items = []; // Academic items only inside semesters
   }
 

@@ -1,48 +1,46 @@
 import React from 'react';
-import { LayoutGrid, BookOpen, Calendar, FileText, ShoppingBag } from 'lucide-react';
+import { BookOpen, GraduationCap, CalendarCheck2, FolderOpen, Layers } from 'lucide-react';
 
-export default function MobileBottomNav({ currentView, setCurrentView }) {
-  const TABS = [
-    { id: 'my-learning', label: 'Home', icon: LayoutGrid },
-    { id: 'learning', label: 'Courses', icon: BookOpen },
-    { id: 'attendance', label: 'Attendance', icon: Calendar },
-    { id: 'resources', label: 'Resources', icon: FileText },
-    { id: 'marketplace', label: 'Marketplace', icon: ShoppingBag }
+/**
+ * Mobile bottom navigation bar: frequent study destinations with >= 44px touch targets
+ * and safe-area clearance.
+ */
+export default function MobileBottomNav({ currentView, setCurrentView, cinemaMode = false }) {
+  const items = [
+    { id: 'my-learning', label: 'Dashboard', icon: GraduationCap, match: ['my-learning'] },
+    { id: 'learning', label: 'Courses', icon: BookOpen, match: ['learning', 'learning-player'] },
+    { id: 'attendance', label: 'Attendance', icon: CalendarCheck2, match: ['attendance'] },
+    { id: 'resources', label: 'Resources', icon: FolderOpen, match: ['resources'] },
+    { id: 'studio', label: 'Studio', icon: Layers, match: ['studio'] },
   ];
 
   return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 flex items-center justify-around border-t border-border-subtle bg-surface/95 backdrop-blur-md px-2 text-text-primary shadow-lg transition-colors">
-      {TABS.map((tab) => {
-        const Icon = tab.icon;
-        const isActive =
-          currentView === tab.id || (tab.id === 'learning' && currentView === 'learning-player');
-
-        return (
-          <button
-            key={tab.id}
-            onClick={() => setCurrentView(tab.id)}
-            className={`flex flex-col items-center justify-center flex-1 py-1 relative transition-colors cursor-pointer ${
-              isActive ? 'text-text-primary' : 'text-text-muted hover:text-text-secondary'
-            }`}
-          >
-            {isActive && (
-              <span className="absolute top-0 w-8 h-0.5 rounded-full bg-accent-forest" />
-            )}
-            <Icon
-              size={20}
-              strokeWidth={isActive ? 2 : 1.75}
-              className={isActive ? 'text-accent-forest' : 'text-text-muted'}
-            />
-            <span
-              className={`text-[10px] mt-1 font-sans ${
-                isActive ? 'font-semibold text-text-primary' : 'font-medium text-text-muted'
+    <nav
+      aria-label="Primary mobile navigation"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface shadow-[0_-5px_18px_rgba(20,20,22,0.08)] px-1.5 pt-1 pb-[max(4px,env(safe-area-inset-bottom))]"
+    >
+      <div className="grid grid-cols-5 gap-1">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isActive = item.match.includes(currentView);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setCurrentView?.(item.id)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`min-h-[48px] px-0.5 py-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                isActive
+                  ? (cinemaMode ? 'bg-accent-plum text-ink font-semibold' : 'bg-caution text-ink font-semibold')
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
-              {tab.label}
-            </span>
-          </button>
-        );
-      })}
+              <Icon size={18} strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+              <span className="text-[10.5px] tracking-[-0.02em] leading-tight whitespace-nowrap">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

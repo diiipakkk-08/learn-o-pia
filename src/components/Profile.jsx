@@ -10,7 +10,7 @@ import {
   User, Mail, Shield, CheckCircle2, Clock, LogOut, Play, BookOpen,
   Edit3, Link as LinkIcon, Phone, Building, Sparkles, Check, AlertCircle,
   KeyRound, Scale, Trash2, AlertTriangle, GraduationCap, Calendar,
-  ExternalLink, MessageSquare, XCircle, Download, Smartphone, Monitor, Share2, X
+  ExternalLink, MessageSquare, XCircle, Download, Smartphone, Monitor, Share2, X, MoreHorizontal, House
 } from 'lucide-react';
 import TermsModal from './TermsModal';
 
@@ -37,12 +37,13 @@ const COUNTRY_CODES = [
 ];
 
 export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
-  const { currentUser, courses, setPasswordForUser, updateUserProfile, logout, deleteUserAccount, unverifyUser } = useDatabase();
+  const { currentUser, courses, subjects, setPasswordForUser, updateUserProfile, logout, deleteUserAccount, unverifyUser } = useDatabase();
   const [isEditing, setIsEditing] = useState(false);
   const [showPasswordBox, setShowPasswordBox] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showUnverifyConfirmModal, setShowUnverifyConfirmModal] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
 
@@ -50,6 +51,19 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [isAppInstalled, setIsAppInstalled] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowInstallModal(false);
+        setShowUnverifyConfirmModal(false);
+        setShowDeleteModal(false);
+        setShowMoreMenu(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -146,6 +160,33 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
 
+  // Filter courses & subject playlists user has enrolled in
+  const myEnrolledCourses = React.useMemo(() => {
+    if (!currentUser) return [];
+    const enrolledCourseIds = currentUser.enrolledCourses || [];
+    const enrolledPlaylistIds = currentUser.enrolledPlaylists || [];
+    const items = [];
+    const seen = new Set();
+
+    (courses || []).forEach((c) => {
+      if (enrolledCourseIds.includes(c.id) && !seen.has(c.id)) {
+        seen.add(c.id);
+        items.push({ id: c.id, title: c.title, department: c.department || 'Course' });
+      }
+    });
+
+    (subjects || []).forEach((sub) => {
+      (sub.playlists || []).forEach((pl) => {
+        if ((enrolledPlaylistIds.includes(pl.id) || enrolledCourseIds.includes(sub.courseId)) && !seen.has(pl.id)) {
+          seen.add(pl.id);
+          items.push({ id: pl.id, title: pl.title || sub.title, department: `Sem ${sub.semester || 1}` });
+        }
+      });
+    });
+
+    return items;
+  }, [courses, subjects, currentUser]);
+
   if (!currentUser) return null;
 
   const formattedDesignation = getUserDesignation(currentUser);
@@ -235,7 +276,7 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
       } else {
         await logout();
       }
-      if (setCurrentView) setCurrentView('dashboard');
+      if (setCurrentView) setCurrentView('landing');
     } catch (err) {
       console.error('[Delete Account Error]', err);
     } finally {
@@ -244,15 +285,12 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
     }
   };
 
-  // Filter courses user has purchased/enrolled in
-  const myEnrolledCourses = courses.filter(c => currentUser.enrolledCourses?.includes(c.id));
-
   return (
-    <div className="w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 animate-fade-in">
-      {/* Top Banner & Status */}
-      <div className="glass-panel" style={{ padding: '20px', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', textAlign: 'left' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={styles.avatarCircle} className="overflow-hidden shrink-0">
+    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-5 lg:px-6 pt-6 pb-16 space-y-10 animate-fade-in text-left">
+      {/* Open Profile Header (No Box) */}
+      <header className="profile-header pb-6 border-b border-border-subtle flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 rounded-full bg-surface-sunken overflow-hidden shrink-0 flex items-center justify-center text-text-primary border border-border-subtle">
             {currentUser.picture ? (
               <img
                 src={currentUser.picture}
@@ -263,111 +301,186 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
                 }}
               />
             ) : (
-              <User size={36} color="currentColor" />
+              <User size={28} />
             )}
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <h2 style={{ fontSize: '1.4rem', margin: 0, color: 'var(--text-primary)' }}>{formattedDesignation}</h2>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-semibold text-text-primary tracking-tight">
+                {formattedDesignation}
+              </h1>
               {currentUser.isVerified ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(16,185,129,0.15)', color: '#10b981', padding: '3px 8px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800 }}>
+                <span className="inline-flex items-center gap-1 pill-safe px-2.5 py-0.5 rounded-full text-xs font-medium">
                   <CheckCircle2 size={13} /> {currentUser.verificationType === 'professor' ? 'Verified Professor' : currentUser.verificationType === 'creator' ? 'Verified Creator' : 'Verified Student'}
                 </span>
               ) : currentUser.verificationStatus === 'rejected' ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(239,68,68,0.15)', color: '#f87171', padding: '3px 8px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800 }}>
-                  <XCircle size={13} /> Verification Rejected
+                <span className="inline-flex items-center gap-1 pill-alert px-2.5 py-0.5 rounded-full text-xs font-medium">
+                  <XCircle size={13} /> Verification rejected
                 </span>
               ) : currentUser.verificationStatus === 'pending' ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(245,158,11,0.15)', color: '#fbbf24', padding: '3px 8px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800 }}>
-                  <Clock size={13} /> Verification Pending
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-caution text-ink border border-ink">
+                  <Clock size={13} /> Verification pending
                 </span>
               ) : (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--bg-surface)', color: 'var(--text-muted)', padding: '3px 8px', borderRadius: '999px', fontSize: '0.72rem' }}>
-                  Unverified Account
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-sunken text-text-muted">
+                  Standard account
                 </span>
               )}
             </div>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{currentUser.email}</span>
+            <p className="text-sm text-text-secondary mt-0.5">{currentUser.email}</p>
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" onClick={handleInstallClick} title="Install Learnopia App on your device">
-            <Download size={15} color="var(--primary)" /> {isAppInstalled ? 'App Installed' : 'Install App'}
+        <div className="flex flex-wrap items-center gap-2 relative">
+          <button
+            type="button"
+            className="min-h-[44px] px-5 rounded-full text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
+            onClick={() => setIsEditing(!isEditing)}
+          >
+            <Edit3 size={14} /> <span>{isEditing ? 'Cancel edit' : 'Edit profile'}</span>
           </button>
-          <button className="btn btn-secondary" onClick={() => setIsEditing(!isEditing)}>
-            <Edit3 size={15} /> {isEditing ? 'Cancel Edit' : 'Edit Profile'}
-          </button>
-          <button className="btn btn-secondary" onClick={() => setShowPasswordBox(!showPasswordBox)}>
-            <KeyRound size={15} /> {currentUser.password ? 'Change Password' : 'Set Password'}
-          </button>
-          <button className="btn btn-secondary" onClick={() => setShowTermsModal(true)}>
-            <Scale size={15} color="var(--primary)" /> Policies & Terms
-          </button>
-          <button onClick={logout} className="btn btn-secondary" style={{ color: 'var(--error)' }}>
-            <LogOut size={15} /> Sign Out
-          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={showMoreMenu}
+              aria-haspopup="menu"
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+              className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-sm font-medium text-text-primary inline-flex items-center gap-2 cursor-pointer"
+            >
+              <MoreHorizontal size={16} />
+              <span>More options</span>
+            </button>
+
+            {showMoreMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-border-subtle bg-surface p-1.5 z-30 space-y-0.5 text-left"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setCurrentView?.('landing');
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-hover flex items-center gap-2.5 cursor-pointer"
+                >
+                  <House size={14} />
+                  <span>Landing page</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowPasswordBox(!showPasswordBox);
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-hover flex items-center gap-2.5 cursor-pointer"
+                >
+                  <KeyRound size={14} />
+                  <span>{currentUser.password ? 'Change password' : 'Set password'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handleInstallClick();
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-hover flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Download size={14} />
+                  <span>{isAppInstalled ? 'App installed' : 'Install app'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowTermsModal(true);
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-hover flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Scale size={14} />
+                  <span>Terms</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    logout();
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-lg text-sm font-semibold text-accent-danger hover:bg-accent-danger-bg mt-1 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <LogOut size={14} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
 
       <TermsModal isOpen={showTermsModal} onClose={() => setShowTermsModal(false)} />
 
       {/* PWA INSTALLATION GUIDE MODAL */}
       {showInstallModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="install-app-title"
           onClick={() => setShowInstallModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-border-subtle bg-surface p-6 space-y-4 shadow-modal text-left"
+            className="w-full max-w-md rounded-xl border border-border-subtle bg-surface p-6 space-y-5 text-left"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-accent-forest/10 text-accent-forest flex items-center justify-center">
-                  <Download size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-text-primary">Install Learnopia App</h3>
-                  <p className="text-[11px] text-text-muted">Fast standalone desktop & mobile access</p>
-                </div>
+                <Download size={18} className="text-text-primary" />
+                <h3 id="install-app-title" className="text-base font-semibold text-text-primary">Install Learnopia App</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowInstallModal(false)}
-                className="p-1 rounded-lg text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                aria-label="Close modal"
+                className="w-11 h-11 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-hover flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-text-secondary">
-              <div className="p-3 rounded-xl border border-border-subtle bg-subtle space-y-1">
-                <div className="flex items-center gap-2 font-bold text-text-primary">
-                  <Smartphone size={14} className="text-accent-forest" />
+            <div className="divide-y divide-border-subtle text-sm text-text-secondary">
+              <div className="py-3 space-y-1">
+                <div className="flex items-center gap-2 font-medium text-text-primary">
+                  <Smartphone size={15} />
                   <span>Android (Chrome / Edge / Brave)</span>
                 </div>
-                <p className="text-[11px] text-text-muted">
-                  Tap the three dots menu (⋮) in the top-right corner of your browser and select <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
+                <p className="text-xs text-text-secondary">
+                  Open the browser menu and select <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl border border-border-subtle bg-subtle space-y-1">
-                <div className="flex items-center gap-2 font-bold text-text-primary">
-                  <Share2 size={14} className="text-accent-forest" />
+              <div className="py-3 space-y-1">
+                <div className="flex items-center gap-2 font-medium text-text-primary">
+                  <Share2 size={15} />
                   <span>iPhone / iPad (Safari)</span>
                 </div>
-                <p className="text-[11px] text-text-muted">
-                  Tap the <strong>Share</strong> button at the bottom of Safari, scroll down, and tap <strong>"Add to Home Screen"</strong>.
+                <p className="text-xs text-text-secondary">
+                  Tap <strong>Share</strong> at the bottom of Safari and choose <strong>"Add to Home Screen"</strong>.
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl border border-border-subtle bg-subtle space-y-1">
-                <div className="flex items-center gap-2 font-bold text-text-primary">
-                  <Monitor size={14} className="text-accent-forest" />
-                  <span>Windows / macOS / ChromeOS</span>
+              <div className="py-3 space-y-1">
+                <div className="flex items-center gap-2 font-medium text-text-primary">
+                  <Monitor size={15} />
+                  <span>Desktop (Windows / macOS)</span>
                 </div>
-                <p className="text-[11px] text-text-muted">
-                  Click the <strong>Install icon</strong> in your browser's address bar (or Menu ⋮ &rarr; "Install Learnopia") to run it as a lightweight native desktop app.
+                <p className="text-xs text-text-secondary">
+                  Click the install icon in your address bar to launch Learnopia in its own window.
                 </p>
               </div>
             </div>
@@ -376,9 +489,9 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
               <button
                 type="button"
                 onClick={() => setShowInstallModal(false)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs"
+                className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
               >
-                Got It
+                Done
               </button>
             </div>
           </div>
@@ -386,50 +499,55 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
       )}
 
       {currentUser.verificationStatus === 'rejected' && !currentUser.isVerified && (
-        <div style={{ padding: '14px 18px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '14px', color: '#f87171', marginBottom: '20px', textAlign: 'left', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <AlertCircle size={20} style={{ flexShrink: 0 }} />
+        <div role="alert" className="p-4 rounded-lg border border-ink bg-caution text-ink text-sm font-medium flex items-start gap-3">
+          <AlertCircle size={18} className="shrink-0 mt-0.5" />
           <div>
-            <strong>Verification Not Approved:</strong> Your identity verification request was reviewed and rejected. Please click "Edit Profile" below to verify your details, upload a valid student/faculty ID card link, and re-apply.
+            <strong>Verification not approved:</strong> Edit your profile to upload a valid student or faculty ID card link and re-submit.
           </div>
         </div>
       )}
 
       {saveSuccess && (
-        <div style={{ padding: '12px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '10px', color: '#10b981', marginBottom: '20px', textAlign: 'left', fontSize: '0.88rem' }}>
-          <Check size={16} style={{ display: 'inline', marginRight: 6 }} /> {saveSuccess}
+        <div role="status" className="p-4 rounded-xl bg-surface-sunken text-text-primary text-sm flex items-center gap-2">
+          <Check size={16} className="text-accent-forest" />
+          <span>{saveSuccess}</span>
         </div>
       )}
 
-      {/* PASSWORD LINKING & CHANGE PASSWORD BOX */}
+      {/* PASSWORD LINKING / CHANGE */}
       {showPasswordBox && (
-        <form onSubmit={handleSavePassword} className="glass-panel animate-fade-in" style={{ padding: '20px', textAlign: 'left', marginBottom: '20px' }}>
-          <h3 style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <KeyRound size={18} color="var(--primary)" /> {currentUser.password ? 'Change Password' : 'Set Password & Enable Direct Sign-In'}
-          </h3>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
-            {currentUser.password
-              ? 'Update your password for standard email and password sign-in.'
-              : 'Logged in with Google? Set a password here to enable logging in via email and password on any device!'}
-          </p>
+        <form onSubmit={handleSavePassword} className="p-6 rounded-xl border border-border-subtle bg-surface space-y-4 animate-fade-in">
+          <div>
+            <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
+              <KeyRound size={17} />
+              <span>{currentUser.password ? 'Change password' : 'Set account password'}</span>
+            </h2>
+            <p className="text-sm text-text-secondary mt-1">
+              {currentUser.password
+                ? 'Update your password for email sign-in.'
+                : 'Set a password so you can also sign in with email and password.'}
+            </p>
+          </div>
 
           {passError && (
-            <div style={{ padding: '8px 12px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', color: '#f87171', marginBottom: '12px', fontSize: '0.83rem' }}>
-              <AlertCircle size={14} style={{ display: 'inline', marginRight: 6 }} /> {passError}
+            <div role="alert" className="p-3 rounded-lg border border-ink bg-caution text-ink text-sm font-semibold flex items-center gap-2">
+              <AlertCircle size={15} /> {passError}
             </div>
           )}
 
           {passMsg && (
-            <div style={{ padding: '8px 12px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '8px', color: '#34d399', marginBottom: '12px', fontSize: '0.83rem' }}>
-              <Check size={14} style={{ display: 'inline', marginRight: 6 }} /> {passMsg}
+            <div role="status" className="p-3 rounded-lg border border-border-strong bg-canvas text-accent-forest text-sm font-medium flex items-center gap-2">
+              <Check size={15} /> {passMsg}
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '14px' }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>New Password</label>
+              <label htmlFor="profile-new-pass" className="block text-sm font-medium text-text-secondary mb-1.5">New password</label>
               <input
+                id="profile-new-pass"
                 type="password"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-lg border border-border-subtle bg-surface text-sm text-text-primary"
                 placeholder="At least 6 characters"
                 value={newPass}
                 onChange={(e) => setNewPass(e.target.value)}
@@ -437,10 +555,11 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
               />
             </div>
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>Confirm Password</label>
+              <label htmlFor="profile-confirm-pass" className="block text-sm font-medium text-text-secondary mb-1.5">Confirm password</label>
               <input
+                id="profile-confirm-pass"
                 type="password"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-lg border border-border-subtle bg-surface text-sm text-text-primary"
                 placeholder="Re-enter new password"
                 value={confirmPass}
                 onChange={(e) => setConfirmPass(e.target.value)}
@@ -449,101 +568,103 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary btn-sm">
-            Save Password Settings
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="submit" className="min-h-[44px] px-5 rounded-full bg-accent-ink text-text-on-dark text-sm font-semibold hover:opacity-90 cursor-pointer">
+              Save password
+            </button>
+            <button type="button" onClick={() => setShowPasswordBox(false)} className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface text-sm font-medium text-text-secondary hover:bg-surface-hover cursor-pointer">
+              Cancel
+            </button>
+          </div>
         </form>
       )}
 
-      {/* Profile Edit Form Drawer */}
+      {/* PROFILE EDIT SECTION */}
       {isEditing ? (
-        <form onSubmit={handleSaveProfile} className="glass-panel animate-fade-in" style={{ padding: '24px', marginBottom: '24px', textAlign: 'left' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <h3 style={{ fontSize: '1.1rem', margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Edit3 size={18} color="var(--primary)" /> Edit Profile & Academic Credentials
-            </h3>
-            <button type="button" onClick={() => setIsEditing(false)} className="btn btn-secondary btn-sm">
+        <form onSubmit={handleSaveProfile} className="p-6 rounded-xl border border-border-subtle bg-surface space-y-6 animate-fade-in">
+          <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+            <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
+              <Edit3 size={17} />
+              <span>Edit profile & academic details</span>
+            </h2>
+            <button type="button" onClick={() => setIsEditing(false)} className="min-h-[44px] px-4 rounded-lg border border-border-subtle text-sm font-medium hover:bg-surface-hover text-text-secondary cursor-pointer">
               Cancel
             </button>
           </div>
 
           {currentUser.isVerified && (
-            <div style={{ padding: '10px 14px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '8px', color: '#34d399', marginBottom: '16px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CheckCircle2 size={16} /> <strong>Verified Account:</strong> Your core identity details (Name, Phone, College, Verification Type) are locked. Click "Request Un-verification & Edit Details" above if you wish to reset verification and update them.
+            <div className="p-3.5 rounded-lg border border-border-subtle bg-canvas text-sm text-text-secondary flex items-start gap-2.5">
+              <CheckCircle2 size={16} className="text-accent-forest shrink-0 mt-0.5" />
+              <span>
+                Your verified identity fields are locked. Use the unlock option below verification status if you need to re-verify updated details.
+              </span>
             </div>
           )}
 
           {saveError && (
-            <div style={{ padding: '10px 14px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', color: '#f87171', marginBottom: '16px', fontSize: '0.85rem' }}>
-              <AlertCircle size={14} style={{ display: 'inline', marginRight: 6 }} /> {saveError}
+            <div role="alert" className="p-3.5 rounded-lg border border-ink bg-caution text-ink text-sm font-semibold flex items-center gap-2">
+              <AlertCircle size={15} /> {saveError}
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: '16px' }}>
-            {/* Profile Picture (DP) Image Link */}
-            <div className="col-span-full p-3.5 rounded-xl border border-border-subtle bg-surface-sunken">
-              <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '8px', display: 'block' }}>
-                Profile Picture (DP) Image Link
-              </label>
-              <div className="flex flex-col sm:flex-row items-center gap-3.5">
-                {/* Live Cropped Center Preview */}
-                <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-border-strong bg-surface flex items-center justify-center shrink-0 shadow-sm relative group">
-                  {picture.trim() ? (
-                    <img
-                      src={picture.trim()}
-                      alt="DP Preview"
-                      className="w-full h-full object-cover object-center"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <User size={26} className="text-text-muted" />
-                  )}
-                </div>
-                <div className="flex-1 w-full space-y-1">
-                  <input
-                    type="url"
-                    className="form-input"
-                    placeholder="Paste direct image URL (e.g. https://images.unsplash.com/... or Google Drive public image link)"
-                    value={picture}
-                    onChange={(e) => setPicture(e.target.value)}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Profile Picture URL */}
+            <div className="md:col-span-2 flex flex-col sm:flex-row sm:items-center gap-4 pb-2">
+              <div className="w-14 h-14 rounded-full overflow-hidden border border-border-subtle bg-surface flex items-center justify-center shrink-0">
+                {picture.trim() ? (
+                  <img
+                    src={picture.trim()}
+                    alt="Profile preview"
+                    className="w-full h-full object-cover object-center"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
                   />
-                  <span className="text-[11px] text-text-muted block">
-                    Share any public image link. Regardless of the original image dimensions or aspect ratio, Learnopia automatically crops and centers it into a clean circular DP.
-                  </span>
-                </div>
+                ) : (
+                  <User size={22} className="text-text-muted" />
+                )}
+              </div>
+              <div className="flex-1 space-y-1">
+                <label htmlFor="profile-pic-url" className="block text-sm font-medium text-text-secondary">
+                  Profile image URL <span className="text-text-muted font-normal">(optional)</span>
+                </label>
+                <input
+                  id="profile-pic-url"
+                  type="url"
+                  className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary"
+                  placeholder="https://example.com/avatar.jpg"
+                  value={picture}
+                  onChange={(e) => setPicture(e.target.value)}
+                />
               </div>
             </div>
 
-            {/* Full Name */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                Full Name {currentUser.isVerified && <span style={{ color: 'var(--text-muted)' }}>(Locked)</span>}
+              <label htmlFor="profile-full-name" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Full name {currentUser.isVerified && <span className="text-text-muted">(Locked)</span>}
               </label>
               <input
+                id="profile-full-name"
                 type="text"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={currentUser.isVerified}
-                style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
                 required
               />
             </div>
 
-            {/* WhatsApp / Phone Number with Country Code Dropdown */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                WhatsApp / Contact Number {currentUser.isVerified && <span style={{ color: 'var(--text-muted)' }}>(Locked)</span>}
+              <label htmlFor="profile-phone" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Phone number <span className="text-text-muted font-normal">(optional)</span>
               </label>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div className="flex gap-2">
                 <select
-                  className="form-input"
+                  aria-label="Country code"
+                  className="w-32 shrink-0 h-11 px-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                   value={countryCode}
                   onChange={(e) => setCountryCode(e.target.value)}
                   disabled={currentUser.isVerified}
-                  style={{ width: '130px', flexShrink: 0, padding: '10px 8px', fontSize: '0.82rem', opacity: currentUser.isVerified ? 0.6 : 1 }}
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c.name + c.code} value={c.code}>
@@ -553,44 +674,42 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
                 </select>
 
                 <input
+                  id="profile-phone"
                   type="tel"
-                  className="form-input"
+                  className="flex-1 min-w-0 h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                   placeholder="10-digit mobile number"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value.replace(/[^0-9]/g, ''))}
                   maxLength={12}
                   disabled={currentUser.isVerified}
-                  style={{ flex: 1, opacity: currentUser.isVerified ? 0.6 : 1 }}
                 />
               </div>
             </div>
 
-            {/* Date of Birth */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                Date of Birth (DOB)
+              <label htmlFor="profile-dob" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Date of birth <span className="text-text-muted font-normal">(optional)</span>
               </label>
               <input
+                id="profile-dob"
                 type="date"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                 value={dob}
                 onChange={(e) => setDob(e.target.value)}
                 disabled={currentUser.isVerified}
-                style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
               />
             </div>
 
-            {/* Education Level */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                Current Education Level
+              <label htmlFor="profile-edu-level" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Education level
               </label>
               <select
-                className="form-input"
+                id="profile-edu-level"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                 value={educationLevel}
                 onChange={(e) => setEducationLevel(e.target.value)}
                 disabled={currentUser.isVerified}
-                style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
               >
                 <option value="school">School Student (Class 6-10)</option>
                 <option value="higher_sec">Higher Secondary (Class 11-12)</option>
@@ -599,78 +718,77 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
               </select>
             </div>
 
-            {/* Course / Stream */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                Course / Stream Name {currentUser.isVerified && <span style={{ color: 'var(--text-muted)' }}>(Locked)</span>}
+              <label htmlFor="profile-course" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Course / stream
               </label>
               <input
+                id="profile-course"
                 type="text"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                 value={courseName}
                 onChange={(e) => setCourseName(e.target.value)}
                 placeholder="e.g. B.Tech Computer Science"
                 disabled={currentUser.isVerified}
-                style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
               />
             </div>
 
-            {/* College Name */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                College / School / University Name {currentUser.isVerified && <span style={{ color: 'var(--text-muted)' }}>(Locked)</span>}
+              <label htmlFor="profile-college" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Institution
               </label>
               <input
+                id="profile-college"
                 type="text"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                 value={college}
                 onChange={(e) => setCollege(e.target.value)}
                 placeholder="e.g. MAKAUT Campus"
                 disabled={currentUser.isVerified}
-                style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
               />
             </div>
 
-            {/* Academic Tenure: Joining & Passing Year */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                Academic Tenure (Joining → Passing Year)
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <span className="block text-sm font-medium text-text-secondary mb-1.5">
+                Joining & graduation year
+              </span>
+              <div className="grid grid-cols-2 gap-2">
                 <select
-                  className="form-input"
+                  aria-label="Joining year"
+                  className="h-11 px-3 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                   value={joiningYear}
                   onChange={(e) => setJoiningYear(e.target.value)}
                   disabled={currentUser.isVerified}
-                  style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
                 >
                   {[2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028].map(yr => (
                     <option key={yr} value={yr}>{yr}</option>
                   ))}
                 </select>
                 <select
-                  className="form-input"
+                  aria-label="Passing year"
+                  className="h-11 px-3 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                   value={passingYear}
                   onChange={(e) => setPassingYear(e.target.value)}
                   disabled={currentUser.isVerified}
-                  style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
                 >
                   {[2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032].map(yr => (
                     <option key={yr} value={yr}>{yr}</option>
                   ))}
                 </select>
               </div>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                Calculated Curriculum: {calculatedSemesters} Semesters
+              <span className="text-xs text-text-muted mt-1 block">
+                {calculatedSemesters} semesters total
               </span>
             </div>
 
-            {/* Interests */}
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>Academic Interests & Goals</label>
+              <label htmlFor="profile-interests" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Study interests <span className="text-text-muted font-normal">(optional)</span>
+              </label>
               <input
+                id="profile-interests"
                 type="text"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary"
                 value={interests}
                 onChange={(e) => setInterests(e.target.value)}
                 placeholder="e.g. Web Development, Physics, AI"
@@ -678,53 +796,63 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
             </div>
           </div>
 
-          {/* Verification Option Selection */}
-          <div style={{ padding: '18px', background: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-subtle)', marginBottom: '20px' }}>
-            <h4 style={{ fontSize: '0.9rem', marginBottom: '6px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Shield size={16} color="var(--primary)" /> Account Verification Type & ID Document Link
-            </h4>
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-              Selecting a verification category awards your designation badge (e.g., <strong>St. Deepak Shaw</strong>, <strong>Prof. Deepak Shaw</strong>, or <strong>Creator. Deepak Shaw</strong>) and unlocks discussion thread creation and Studio access upon admin approval.
-            </p>
+          {/* Optional Verification Section */}
+          <div className="pt-5 border-t border-border-subtle space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-text-primary flex items-center gap-2">
+                <Shield size={16} />
+                <span>Identity verification <span className="text-sm font-normal text-text-muted">(optional)</span></span>
+              </h3>
+              <p className="text-sm text-text-secondary mt-1">
+                Verify your student, professor, or educator role for public attribution across published materials.
+              </p>
+            </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', marginBottom: '14px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderRadius: '10px', background: verificationType === 'student' ? 'rgba(20, 20, 19, 0.06)' : 'rgba(255,255,255,0.02)', border: verificationType === 'student' ? '1px solid var(--primary)' : '1px solid rgba(255,255,255,0.06)', cursor: currentUser.isVerified ? 'not-allowed' : 'pointer', fontSize: '0.82rem', opacity: currentUser.isVerified ? 0.6 : 1 }}>
-                <input type="radio" name="verifType" value="student" checked={verificationType === 'student'} onChange={() => !currentUser.isVerified && setVerificationType('student')} disabled={currentUser.isVerified} />
-                <span>🎓 Student Verification (St.)</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderRadius: '10px', background: verificationType === 'professor' ? 'rgba(20, 20, 19, 0.06)' : 'rgba(255,255,255,0.02)', border: verificationType === 'professor' ? '1px solid var(--primary)' : '1px solid rgba(255,255,255,0.06)', cursor: currentUser.isVerified ? 'not-allowed' : 'pointer', fontSize: '0.82rem', opacity: currentUser.isVerified ? 0.6 : 1 }}>
-                <input type="radio" name="verifType" value="professor" checked={verificationType === 'professor'} onChange={() => !currentUser.isVerified && setVerificationType('professor')} disabled={currentUser.isVerified} />
-                <span>👨‍🏫 Professor Verification (Prof.)</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderRadius: '10px', background: verificationType === 'creator' ? 'rgba(20, 20, 19, 0.06)' : 'rgba(255,255,255,0.02)', border: verificationType === 'creator' ? '1px solid var(--primary)' : '1px solid rgba(255,255,255,0.06)', cursor: currentUser.isVerified ? 'not-allowed' : 'pointer', fontSize: '0.82rem', opacity: currentUser.isVerified ? 0.6 : 1 }}>
-                <input type="radio" name="verifType" value="creator" checked={verificationType === 'creator'} onChange={() => !currentUser.isVerified && setVerificationType('creator')} disabled={currentUser.isVerified} />
-                <span>✨ Creator Verification (Creator.)</span>
-              </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                { id: 'student', label: 'Student (St.)' },
+                { id: 'professor', label: 'Professor (Prof.)' },
+                { id: 'creator', label: 'Educator (Creator.)' }
+              ].map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`flex items-center gap-2.5 px-3.5 h-11 rounded-xl border text-sm transition-colors ${
+                    verificationType === opt.id
+                      ? 'border-border-strong bg-surface font-semibold text-text-primary'
+                      : 'border-border-subtle bg-transparent text-text-secondary'
+                  } ${currentUser.isVerified ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                >
+                  <input
+                    type="radio"
+                    name="verifType"
+                    value={opt.id}
+                    checked={verificationType === opt.id}
+                    onChange={() => !currentUser.isVerified && setVerificationType(opt.id)}
+                    disabled={currentUser.isVerified}
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
             </div>
 
             <div>
-              <label className="form-label" style={{ fontSize: '0.78rem' }}>Verification Document / ID Card Drive Link</label>
+              <label htmlFor="profile-id-link" className="block text-sm font-medium text-text-secondary mb-1.5">
+                Verification document / ID link
+              </label>
               <input
+                id="profile-id-link"
                 type="url"
-                className="form-input"
+                className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary disabled:opacity-60"
                 placeholder="https://drive.google.com/file/d/..."
                 value={idCardLink}
                 onChange={(e) => setIdCardLink(e.target.value)}
                 disabled={currentUser.isVerified}
-                style={{ opacity: currentUser.isVerified ? 0.6 : 1 }}
               />
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                {verificationType === 'student' && 'Upload student ID card link.'}
-                {verificationType === 'professor' && 'Upload faculty designation or university ID document link.'}
-                {verificationType === 'creator' && 'Upload YouTube channel / portfolio link explaining your educator status.'}
-              </span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsEditing(false)}>
+          <div className="pt-3 border-t border-border-subtle flex flex-wrap justify-end gap-2.5">
+            <button type="button" className="h-10 px-4 rounded-xl text-sm font-medium text-text-secondary hover:bg-surface-hover cursor-pointer" onClick={() => setIsEditing(false)}>
               Cancel
             </button>
 
@@ -732,363 +860,270 @@ export default function Profile({ setCurrentView, setSelectedPlaylistId }) {
               <button
                 type="button"
                 onClick={(e) => handleSaveProfile(e, false)}
-                className="btn btn-secondary"
-                style={{ borderColor: 'rgba(255,255,255,0.2)', color: 'var(--text-primary)' }}
+                className="h-10 px-4 rounded-xl text-sm font-medium border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary cursor-pointer"
               >
-                💾 Save Details
+                Save details
               </button>
             )}
 
             <button
               type="button"
               onClick={(e) => handleSaveProfile(e, true)}
-              className="btn btn-primary"
-              style={{ gap: 6 }}
+              className="h-10 px-5 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
             >
-              <Shield size={15} /> {currentUser.isVerified ? 'Save & Re-verify' : 'Save & Submit for Verification'}
+              <Shield size={15} />
+              <span>{currentUser.isVerified ? 'Save & re-verify' : 'Save & submit verification'}</span>
             </button>
           </div>
         </form>
       ) : null}
 
-      <div className="profile-grid-layout">
-        {/* LEFT COLUMN: Profile Summary Card */}
-        <div className="glass-panel" style={styles.card}>
-          <h3 style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '14px', textAlign: 'left' }}>Profile Information</h3>
+      {/* OPEN TWO-COLUMN SPLIT (NO BOX-IN-BOX) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:divide-x divide-border-subtle">
+        {/* LEFT COLUMN: Account & Academic Details */}
+        <section className="lg:col-span-5 space-y-6">
+          <h2 className="text-lg font-semibold text-text-primary">Academic profile</h2>
 
-          <div style={styles.infoList}>
-            <div style={styles.infoItem}>
-              <User size={15} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.85rem' }}>Designation: <strong>{formattedDesignation}</strong></span>
+          <dl className="divide-y divide-border-subtle border-y border-border-subtle text-sm">
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-text-muted flex items-center gap-2"><User size={15} /> Role</dt>
+              <dd className="font-medium text-text-primary capitalize">{currentUser.role || 'Student'}</dd>
             </div>
-            <div style={styles.infoItem}>
-              <Mail size={15} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.85rem' }}>{currentUser.email}</span>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-text-muted flex items-center gap-2"><Mail size={15} /> Email</dt>
+              <dd className="font-medium text-text-primary truncate">{currentUser.email}</dd>
             </div>
-            <div style={styles.infoItem}>
-              <Phone size={15} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.85rem' }}>{currentUser.phone || 'Not provided'}</span>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-text-muted flex items-center gap-2"><Phone size={15} /> Phone</dt>
+              <dd className="font-medium text-text-primary font-mono-tabular">{currentUser.phone || '—'}</dd>
             </div>
             {currentUser.dob && (
-              <div style={styles.infoItem}>
-                <Calendar size={15} color="var(--text-muted)" />
-                <span style={{ fontSize: '0.85rem' }}>DOB: {currentUser.dob}</span>
+              <div className="py-3 flex items-center justify-between gap-4">
+                <dt className="text-text-muted flex items-center gap-2"><Calendar size={15} /> DOB</dt>
+                <dd className="font-medium text-text-primary font-mono-tabular">{currentUser.dob}</dd>
               </div>
             )}
-            <div style={styles.infoItem}>
-              <GraduationCap size={15} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.85rem' }}>
-                Level: <strong style={{ textTransform: 'capitalize' }}>{currentUser.educationLevel?.replace('_', ' ') || 'Undergraduate'}</strong>
-                {currentUser.courseName && ` · ${currentUser.courseName}`}
-              </span>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-text-muted flex items-center gap-2"><GraduationCap size={15} /> Program</dt>
+              <dd className="font-medium text-text-primary text-right">
+                {currentUser.courseName || currentUser.educationLevel?.replace('_', ' ') || 'Undergraduate'}
+              </dd>
             </div>
-            <div style={styles.infoItem}>
-              <Building size={15} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.85rem' }}>{currentUser.college || 'Institution not specified'}</span>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-text-muted flex items-center gap-2"><Building size={15} /> Institution</dt>
+              <dd className="font-medium text-text-primary text-right">{currentUser.college || '—'}</dd>
             </div>
             {(currentUser.joiningYear || currentUser.passingYear) && (
-              <div style={styles.infoItem}>
-                <Clock size={15} color="var(--text-muted)" />
-                <span style={{ fontSize: '0.85rem' }}>
-                  Tenure: {currentUser.joiningYear || '2023'} – {currentUser.passingYear || '2027'} ({currentUser.totalSemesters || 8} Semesters)
-                </span>
+              <div className="py-3 flex items-center justify-between gap-4">
+                <dt className="text-text-muted flex items-center gap-2"><Clock size={15} /> Tenure</dt>
+                <dd className="font-medium text-text-primary font-mono-tabular">
+                  {currentUser.joiningYear || '2023'}–{currentUser.passingYear || '2027'} ({currentUser.totalSemesters || 8} sems)
+                </dd>
               </div>
             )}
-            <div style={styles.infoItem}>
-              <Sparkles size={15} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.85rem' }}>Interests: {currentUser.interests || 'Programming & Technology'}</span>
+            <div className="py-3 flex items-center justify-between gap-4">
+              <dt className="text-text-muted flex items-center gap-2"><Sparkles size={15} /> Interests</dt>
+              <dd className="font-medium text-text-primary text-right">{currentUser.interests || '—'}</dd>
             </div>
             {currentUser.idCardLink && (
-              <div style={styles.infoItem}>
-                <LinkIcon size={15} color="var(--text-muted)" />
-                <a
-                  href={currentUser.idCardLink}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: '0.82rem', color: 'var(--primary)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              <div className="py-3 flex items-center justify-between gap-4">
+                <dt className="text-text-muted flex items-center gap-2"><LinkIcon size={15} /> ID link</dt>
+                <dd>
+                  <a
+                    href={currentUser.idCardLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-text-primary underline inline-flex items-center gap-1"
+                  >
+                    <span>View document</span>
+                    <ExternalLink size={12} />
+                  </a>
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          {/* Verification Status */}
+          <div className="pt-2 space-y-2">
+            <div className="text-xs font-medium text-text-muted">Verification</div>
+            {currentUser.isVerified || currentUser.verificationStatus === 'verified' ? (
+              <div className="space-y-2">
+                <div className="text-accent-forest font-medium text-sm flex items-center gap-2">
+                  <CheckCircle2 size={16} />
+                  <span>Verified {currentUser.verificationType === 'professor' ? 'Professor' : currentUser.verificationType === 'creator' ? 'Creator' : 'Student'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUnverifyConfirmModal(true)}
+                  className="text-xs text-text-secondary underline hover:text-text-primary cursor-pointer"
                 >
-                  Submitted Document Link <ExternalLink size={12} />
-                </a>
+                  Unlock details for re-verification
+                </button>
+              </div>
+            ) : currentUser.verificationStatus === 'pending' ? (
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-caution text-ink border border-ink font-semibold text-xs">
+                  <Clock size={14} />
+                  <span>Pending admin review</span>
+                </div>
+                <p className="text-xs text-text-secondary">Your submitted link is in the verification queue.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm text-text-secondary">
+                  Optional: verify your student or faculty role to publish under your title.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="h-9 px-3.5 rounded-xl text-sm font-medium bg-surface-sunken hover:bg-surface-hover text-text-primary cursor-pointer"
+                >
+                  Apply for verification
+                </button>
               </div>
             )}
           </div>
-
-          {/* Verification Badge Box */}
-          <div style={{ marginTop: '20px', padding: '14px', background: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-subtle)', textAlign: 'left' }}>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Verification Clearance</span>
-            <div style={{ marginTop: '6px' }}>
-              {currentUser.isVerified || currentUser.verificationStatus === 'verified' ? (
-                <div style={{ color: '#10b981', fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <CheckCircle2 size={16} /> Verified {currentUser.verificationType === 'professor' ? 'Professor (Prof.)' : currentUser.verificationType === 'creator' ? 'Creator (Creator.)' : 'Student (St.)'}
-                </div>
-              ) : currentUser.verificationStatus === 'pending' ? (
-                <div>
-                  <div style={{ color: '#f59e0b', fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Clock size={16} /> Verification Pending Admin Review
-                  </div>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
-                    Your document link was submitted and is currently in the verification queue for admin approval.
-                  </p>
-                </div>
-              ) : currentUser.verificationStatus === 'rejected' ? (
-                <div>
-                  <div style={{ color: '#ef4444', fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <AlertCircle size={16} /> Verification Request Canceled / Rejected
-                  </div>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '4px 0 8px 0' }}>
-                    Your previous verification document was rejected by an administrator. Please review your details and re-apply.
-                  </p>
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="btn btn-secondary btn-sm"
-                    style={{ fontSize: '0.78rem', padding: '5px 10px', color: 'var(--primary)', borderColor: 'var(--primary)' }}
-                  >
-                    🔄 Re-apply for Verification
-                  </button>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: 6 }}>
-                    Unverified Account
-                  </div>
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="btn btn-secondary btn-sm"
-                    style={{ fontSize: '0.78rem', padding: '5px 10px' }}
-                  >
-                    🛡️ Apply for Verification
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        </section>
 
         {/* RIGHT COLUMN: Enrolled Courses */}
-        <div style={styles.actionsColumn}>
-          <div className="glass-panel" style={styles.overviewBox}>
-            <h3 style={styles.boxTitle}>
-              <BookOpen size={18} color="var(--primary)" />
-              My Enrolled Curricula ({myEnrolledCourses.length})
-            </h3>
-            
-            <div style={styles.enrolledCoursesList}>
-              {myEnrolledCourses.length === 0 ? (
-                <div style={styles.emptyEnrolled}>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                    You have not enrolled in any degree programs or standard courses yet.
-                  </p>
-                  <button 
-                    onClick={() => setCurrentView('learning')} 
-                    className="btn btn-primary"
-                    style={{ marginTop: '12px', padding: '8px 16px', fontSize: '0.8rem' }}
+        <section className="lg:col-span-7 lg:pl-10 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-text-primary flex items-center gap-2">
+              <BookOpen size={18} className="text-text-secondary" />
+              <span>Enrolled courses ({myEnrolledCourses.length})</span>
+            </h2>
+          </div>
+
+          {myEnrolledCourses.length === 0 ? (
+            <div className="py-10 border-y border-border-subtle space-y-3">
+              <p className="text-sm text-text-secondary">You have not started any courses yet.</p>
+              <button
+                type="button"
+                onClick={() => setCurrentView('learning')}
+                className="h-10 px-4 rounded-xl bg-accent-ink text-text-on-dark text-sm font-semibold cursor-pointer hover:opacity-90"
+              >
+                Browse courses
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-border-subtle border-y border-border-subtle">
+              {myEnrolledCourses.map((course) => (
+                <div key={course.id} className="py-3.5 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-xs text-text-muted">{course.department}</div>
+                    <div className="text-[15px] font-medium text-text-primary truncate">{course.title}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlaylistId(course.id);
+                      setCurrentView('learning-player');
+                    }}
+                    className="h-9 px-3.5 rounded-xl bg-surface-sunken hover:bg-surface-hover text-sm font-medium text-text-primary inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    Browse Curricula
+                    <Play size={12} fill="currentColor" />
+                    <span>Open</span>
                   </button>
                 </div>
-              ) : (
-                <div style={styles.enrolledGrid}>
-                  {myEnrolledCourses.map(course => (
-                    <div key={course.id} style={styles.enrolledCourseCard}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', textAlign: 'left' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span className="badge badge-learner" style={{ fontSize: '0.6rem' }}>
-                            {course.department}
-                          </span>
-                        </div>
-                        <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-                          {course.title}
-                        </h4>
-                      </div>
-                      
-                      <button 
-                        onClick={() => {
-                          setSelectedPlaylistId(course.id);
-                          setCurrentView('learning-player');
-                        }} 
-                        className="btn btn-primary btn-sm"
-                        style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-                      >
-                        <Play size={12} /> Open Course
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-</div>
-          </div>
-        </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
-      {isMobile && (
-        <div className="glass-panel" style={{ padding: '20px', marginTop: '24px', textAlign: 'left' }}>
-          <h3 style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '14px', fontWeight: 700 }}>
-            Account Quick Navigation
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button
-              onClick={() => setCurrentView('learning')}
-              style={styles.mobileNavItem}
-            >
-              <BookOpen size={20} color="var(--primary)" />
-              <span>Learning Dashboard</span>
-            </button>
-            <button
-              onClick={() => setCurrentView('attendance')}
-              style={styles.mobileNavItem}
-            >
-              <Calendar size={20} color="#10b981" />
-              <span>Attendance Tracker</span>
-            </button>
-            <button
-              onClick={() => setCurrentView('discussions')}
-              style={styles.mobileNavItem}
-            >
-              <MessageSquare size={20} color="#f59e0b" />
-              <span>Discussions Stream</span>
-            </button>
-            {((currentUser.role === 'creator' && currentUser.status === 'active') || currentUser.role === 'admin' || currentUser.role === 'owner') && (
-              <button
-                onClick={() => setCurrentView('studio')}
-                style={styles.mobileNavItem}
-              >
-                <Sparkles size={20} color="#a78bfa" />
-                <span>Studio Workspace</span>
-              </button>
-            )}
-            {(currentUser.role === 'admin' || currentUser.role === 'owner') && (
-              <button
-                onClick={() => setCurrentView('admin')}
-                style={styles.mobileNavItem}
-              >
-                <Shield size={20} color="#ef4444" />
-                <span>Admin Management Panel</span>
-              </button>
-            )}
-            <button
-              onClick={() => setCurrentView('about')}
-              style={styles.mobileNavItem}
-            >
-              <ExternalLink size={20} color="var(--text-muted)" />
-              <span>About Learnopia</span>
-            </button>
-            <button
-              onClick={logout}
-              style={{ ...styles.mobileNavItem, color: '#ef4444', marginTop: '8px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px' }}
-            >
-              <LogOut size={20} />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* UN-VERIFY CONFIRMATION MODAL */}
-      <div className="glass-panel" style={{ padding: '24px', marginTop: '24px', border: '1px solid rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.03)', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px', textAlign: 'left' }}>
+      {/* ISOLATED DANGER ZONE */}
+      <section className="pt-8 border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h4 style={{ color: '#f87171', margin: 0, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Trash2 size={18} /> Danger Zone: Delete Account
-          </h4>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '6px 0 0 0' }}>
-            Permanently delete your account, enrolled courses, attendance routines, and learning progress. This action cannot be reversed.
+          <h2 className="text-base font-semibold text-text-primary">Delete account</h2>
+          <p className="text-sm text-text-secondary mt-0.5">
+            Permanently erase your profile, folders, and attendance records.
           </p>
         </div>
-        <button onClick={() => setShowDeleteModal(true)} className="btn" style={{ background: '#ef4444', color: '#ffffff', fontWeight: 600, padding: '10px 18px', borderRadius: '12px', border: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Trash2 size={16} /> Delete Account
+        <button
+          type="button"
+          onClick={() => setShowDeleteModal(true)}
+          className="min-h-[44px] px-4 rounded-lg text-sm font-semibold bg-accent-danger text-white hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-auto"
+        >
+          <Trash2 size={14} />
+          <span>Delete account</span>
         </button>
-      </div>
+      </section>
 
       {/* UN-VERIFY CONFIRMATION MODAL */}
       {showUnverifyConfirmModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 10000, padding: '20px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel" style={{
-            maxWidth: '500px', width: '100%', padding: '28px', borderRadius: '24px',
-            border: '1px solid rgba(245, 158, 11, 0.5)', background: 'rgba(20, 16, 10, 0.95)', textAlign: 'left', margin: 'auto'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-              <div style={{ background: 'rgba(245, 158, 11, 0.2)', padding: '10px', borderRadius: '14px' }}>
-                <AlertTriangle size={28} color="#f59e0b" />
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--text-primary)' }}>Unlock & Edit Verified Credentials?</h3>
-                <span style={{ fontSize: '0.8rem', color: '#f59e0b', fontWeight: 600 }}>🔓 Reset Verification to Unverified</span>
-              </div>
+        <div
+          className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 overflow-y-auto animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unverify-modal-title"
+          onClick={() => setShowUnverifyConfirmModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-border-subtle bg-surface p-6 space-y-5 text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 pb-3 border-b border-border-subtle">
+              <AlertTriangle size={20} className="text-ink shrink-0" />
+              <h3 id="unverify-modal-title" className="text-base font-semibold text-text-primary">Unlock verified credentials?</h3>
             </div>
 
-            <div style={{
-              padding: '14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.1)',
-              border: '1px solid rgba(245, 158, 11, 0.25)', color: 'var(--text-secondary)',
-              fontSize: '0.83rem', lineHeight: 1.6, marginBottom: '18px'
-            }}>
-              Your account currently holds verified credentials. To change your Name, Username, Institution, or other details, your verified badge will be removed and status changed to <strong>Unverified</strong>.
-              <br /><br />
-              All fields will be unlocked immediately so you can make changes and submit a new document link for re-verification.
-            </div>
+            <p className="text-sm text-text-secondary leading-relaxed">
+              Editing locked identity fields temporarily resets your verified badge to <strong>Unverified</strong> until an admin approves your updated submission.
+            </p>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowUnverifyConfirmModal(false)}>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button type="button" className="min-h-[44px] px-4 rounded-lg border border-border-subtle text-sm font-medium hover:bg-surface-hover text-text-secondary cursor-pointer" onClick={() => setShowUnverifyConfirmModal(false)}>
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirmUnverify}
-                className="btn"
-                style={{ background: '#f59e0b', color: '#000000', fontWeight: 700, padding: '10px 18px', borderRadius: '12px', border: 'none', display: 'flex', alignItems: 'center', gap: 6 }}
+                className="min-h-[44px] px-5 rounded-full bg-accent-ink text-text-on-dark text-sm font-semibold hover:opacity-90 cursor-pointer flex items-center gap-1.5"
               >
-                <Check size={16} /> Yes, Unlock & Edit Details
+                <Check size={15} />
+                <span>Unlock details</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* CENTERED CRITICAL DELETE ACCOUNT WARNING MODAL */}
+      {/* DELETE ACCOUNT MODAL */}
       {showDeleteModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 10000, padding: '20px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel" style={{
-            maxWidth: '500px', width: '100%', padding: '28px', borderRadius: '24px',
-            border: '1px solid rgba(239, 68, 68, 0.5)', background: 'rgba(18, 14, 24, 0.95)', textAlign: 'left', margin: 'auto'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-              <div style={{ background: 'rgba(239, 68, 68, 0.2)', padding: '10px', borderRadius: '14px' }}>
-                <AlertTriangle size={28} color="#ef4444" />
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--text-primary)' }}>Permanently Delete Account?</h3>
-                <span style={{ fontSize: '0.8rem', color: '#f87171', fontWeight: 600 }}>⚠️ Irreversible Action</span>
-              </div>
+        <div
+          className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 overflow-y-auto animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          onClick={() => setShowDeleteModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-border-subtle bg-surface p-6 space-y-5 text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 pb-3 border-b border-border-subtle">
+              <span className="w-9 h-9 rounded-lg border border-ink bg-caution text-ink inline-flex items-center justify-center shrink-0">
+                <AlertTriangle size={18} />
+              </span>
+              <h3 id="delete-account-modal-title" className="text-base font-semibold text-text-primary">Permanently delete account?</h3>
             </div>
 
-            <div style={{
-              padding: '14px', borderRadius: '12px', background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.25)', color: 'var(--text-secondary)',
-              fontSize: '0.83rem', lineHeight: 1.6, marginBottom: '18px'
-            }}>
-              Deleting your account will <strong>PERMANENTLY ERASE all your profile details, enrolled courses, attendance routines, and discussion records</strong>.
-              <br /><br />
-              🚨 You will be logged out immediately and will NOT be able to recover this data.
-            </div>
+            <p className="text-sm text-text-secondary leading-relaxed">
+              This permanently erases your profile, saved courses, workspace folders, and attendance records. This action cannot be undone.
+            </p>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowDeleteModal(false)}>
-                Cancel & Keep Account
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button type="button" className="min-h-[44px] px-4 rounded-lg border border-border-subtle text-sm font-medium hover:bg-surface-hover text-text-secondary cursor-pointer" onClick={() => setShowDeleteModal(false)}>
+                Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirmDeleteAccount}
                 disabled={deletingAccount}
-                className="btn"
-                style={{ background: '#ef4444', color: '#ffffff', fontWeight: 700, padding: '10px 18px', borderRadius: '12px', border: 'none', display: 'flex', alignItems: 'center', gap: 6 }}
+                className="min-h-[44px] px-5 rounded-lg bg-accent-danger text-white text-sm font-semibold hover:opacity-90 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
-                <Trash2 size={16} /> {deletingAccount ? 'Deleting...' : 'Yes, Permanently Delete My Account'}
+                <Trash2 size={14} />
+                <span>{deletingAccount ? 'Deleting...' : 'Delete permanently'}</span>
               </button>
             </div>
           </div>

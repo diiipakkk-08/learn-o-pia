@@ -1,36 +1,43 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#141413" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Learnopia" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Learnopia — Student Study Studio & Academic OS</title>
-    <!-- Google Fonts: Instrument Serif, Newsreader, Plus Jakarta Sans, JetBrains Mono -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  </head>
-  <body class="bg-canvas text-text-primary antialiased selection:bg-[#E2DDD3] selection:text-[#141413]">
-    <div id="root"></div>
-    <script>
-      // Global safety error catcher
-      window.addEventListener('error', function(e) {
-        var root = document.getElementById('root');
-        if (root && (!root.innerHTML || root.innerHTML.trim() === '')) {
-          root.innerHTML = '<div style="padding: 40px; color: #141413; background: #F7F5F0; min-height: 100vh; font-family: monospace; z-index: 9999; position: relative;">' +
-            '<h2 style="color: #141413; margin-bottom: 12px; font-family: serif; font-size: 24px;">Learnopia Diagnostic</h2>' +
-            '<p style="color: #A62626; margin-bottom: 16px; font-size: 1rem;">' + (e.message || 'An error occurred during startup.') + '</p>' +
-            '<pre style="background: #EFECE6; padding: 16px; border-radius: 8px; color: #575550; white-space: pre-wrap; font-size: 0.85rem; border: 1px solid #E4E0D8;">' + (e.filename || '') + (e.lineno ? (':' + e.lineno) : '') + '</pre>' +
-            '<button onclick="localStorage.clear(); sessionStorage.clear(); window.location.reload();" style="margin-top: 20px; padding: 10px 20px; background: #141413; color: #F7F5F0; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;">Reset Cache & Reload</button>' +
-          '</div>';
-        }
-      });
-    </script>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/learnopia-logo-light-off.svg" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F5F5F5" />
+  <title>Learnopia — Study Workspace & Attendance Tracker</title>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+  <script>
+    window.addEventListener('error', function(e) {
+      var msg = (e && e.message) ? e.message : (typeof e === 'string' ? e : 'Unknown Error');
+      var root = document.getElementById('root');
+      if (root && root.children.length === 0) {
+        var isDark = document.documentElement.classList.contains('dark') || document.documentElement.getAttribute('data-theme') === 'cinema';
+        var bg = isDark ? '#0A0D0C' : '#F5F5F5';
+        var text = isDark ? '#FFFFFF' : '#0A0D0C';
+        var border = isDark ? '#7B8481' : '#BCC2BF';
+        var card = isDark ? '#39413D' : '#FFFFFF';
+        var btnBg = isDark ? '#F5F5F5' : '#39413D';
+        var btnText = isDark ? '#0A0D0C' : '#FFFFFF';
+        root.innerHTML = '<div style="padding: 40px; text-align: center; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; color: ' + text + '; background: ' + bg + '; min-height: 100vh; display: flex; align-items: center; justify-content: center;">' +
+          '<div style="max-width: 440px; background: ' + card + '; padding: 32px; border-radius: 12px; border: 1px solid ' + border + '; text-align: left;">' +
+          '<h2 style="margin: 0 0 8px 0; font-size: 1.25rem; font-weight: 600;">Something interrupted loading</h2>' +
+          '<p style="color: ' + (isDark ? '#BCC2BF' : '#39413D') + '; font-size: 0.9rem; line-height: 1.5; margin: 0 0 16px 0;">Reload the page to resume your workspace.</p>' +
+          '<code style="display: block; padding: 10px; background: ' + bg + '; border: 1px solid ' + border + '; border-radius: 8px; font-size: 0.78rem; color: ' + text + '; overflow-x: auto; margin-bottom: 16px;">' + msg + '</code>' +
+          '<button onclick="window.location.reload()" style="min-height: 44px; padding: 0 20px; border-radius: 9999px; background: ' + btnBg + '; color: ' + btnText + '; font-weight: 600; font-size: 0.9rem; border: none; cursor: pointer;">Reload application</button>' +
+          '</div></div>';
+      }
+    });
+  </script>
+</body>
+
 </html>

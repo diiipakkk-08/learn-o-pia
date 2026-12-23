@@ -1,46 +1,35 @@
 import React from 'react';
-import { Heart } from 'lucide-react';
 import { useDatabase } from '../context/DatabaseContext';
 
-export default function AdProgressBar({ onTriggerAd, onOpenModal, cinemaMode = false, isPlayerView = false }) {
-  const { serverGoal } = useDatabase();
-  const trigger = onOpenModal || onTriggerAd;
+/**
+ * Renders verified community infrastructure goal progress only when configured.
+ * Avoids placeholder or fabricated funding numbers.
+ */
+export default function AdProgressBar() {
+  const { adSettings } = useDatabase();
 
-  const current = serverGoal?.currentAmount || 420;
-  const goal = serverGoal?.goalAmount || 500;
-  const pct = Math.min(100, Math.round((current / goal) * 100));
+  const currentCollected = Number(adSettings?.serverGoalCollected);
+  const goalAmount = Number(adSettings?.serverGoalTarget);
+
+  if (!Number.isFinite(goalAmount) || goalAmount <= 0 || !Number.isFinite(currentCollected)) {
+    return null;
+  }
+
+  const pct = Math.min(100, Math.max(0, Math.round((currentCollected / goalAmount) * 100)));
 
   return (
-    <div
-      onClick={trigger}
-      className="p-3 mx-2 my-2 rounded-lg border cursor-pointer transition-all hover:opacity-90 group select-none"
-      style={{
-        backgroundColor: cinemaMode ? '#121212' : '#FAF8F5',
-        borderColor: cinemaMode ? '#262626' : '#E4E0D8'
-      }}
-      title="Click to learn about how Learnopia stays 100% free"
-    >
-      <div className="flex items-center justify-between text-xs mb-1.5">
-        <div className="flex items-center gap-1.5 font-semibold text-[11px] text-text-primary">
-          <Heart size={13} className="text-accent-forest" />
-          <span>Server Free Pledge</span>
-        </div>
-        <span className="font-mono-tabular font-bold text-[11px] text-accent-forest">
-          {pct}% Funded
+    <div className="space-y-1.5 text-left">
+      <div className="flex items-center justify-between gap-2 text-xs text-text-secondary">
+        <span className="font-medium text-text-primary">Community server funding</span>
+        <span className="font-mono-tabular font-semibold text-text-primary">
+          {pct}%
         </span>
       </div>
-
-      {/* Progress Track */}
-      <div className="w-full h-1.5 rounded-full overflow-hidden bg-subtle">
+      <div className="h-1.5 w-full rounded-full bg-canvas border border-border-subtle overflow-hidden">
         <div
-          className="h-full rounded-full transition-all duration-500 bg-accent-forest"
+          className="h-full bg-accent-ink transition-all duration-300"
           style={{ width: `${pct}%` }}
         />
-      </div>
-
-      <div className="flex items-center justify-between text-[10px] text-text-muted mt-1 font-mono-tabular">
-        <span>${current} / ${goal}</span>
-        <span className="group-hover:underline text-text-secondary">Community Backed</span>
       </div>
     </div>
   );

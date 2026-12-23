@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useDatabase } from '../context/DatabaseContext';
 import { useGoogleLogin } from '@react-oauth/google';
-import { Eye, EyeOff, AlertCircle, CheckCircle, ArrowLeft, X, Sparkles, ShieldCheck, RotateCw } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, CheckCircle, ArrowLeft, X, Sun, Moon, BookOpen, FolderOpen, Calendar } from 'lucide-react';
 import TermsModal from './TermsModal';
-import { getRandomCuratedQuote, fetchRandomStudentQuote } from '../utils/studentQuotes';
 
 function GoogleIcon() {
   return (
@@ -53,7 +52,7 @@ const formatAuthError = (err) => {
   return 'Authentication failed. Please check your credentials or network connection.';
 };
 
-export default function Auth({ setCurrentView }) {
+export default function Auth({ setCurrentView, cinemaMode = false, onToggleTheme }) {
   const { users, login, loginAsGuest, loginWithGoogle, registerUser, setPasswordForUser, isSupabaseLive } = useDatabase();
 
   const [isLogin, setIsLogin] = useState(true);
@@ -82,30 +81,16 @@ export default function Auth({ setCurrentView }) {
   const [forgotSuccess, setForgotSuccess] = useState('');
   const [resetStep, setResetStep] = useState(1);
 
-  // Terms & Conditions State
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  // Terms & Conditions State (must be actively accepted by user)
+  const [agreeTerms, setAgreeTerms] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
 
-  const isDark = typeof document !== 'undefined' && (
+  const isDark = cinemaMode || (typeof document !== 'undefined' && (
     document.documentElement.getAttribute('data-theme') === 'dark' ||
     document.documentElement.getAttribute('data-theme') === 'cinema' ||
     document.body.classList.contains('cinema-mode') ||
-    document.documentElement.classList.contains('dark') ||
-    localStorage.getItem('learnopia_cinema_mode') === 'true' ||
-    localStorage.getItem('learnopia_theme') === 'cinema'
-  );
-
-  // Tactile Student Motivational Quotes
-  const [currentQuote, setCurrentQuote] = useState(() => getRandomCuratedQuote());
-  const [quoteLoading, setQuoteLoading] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    fetchRandomStudentQuote().then((q) => {
-      if (isMounted && q) setCurrentQuote(q);
-    }).catch(() => {});
-    return () => { isMounted = false; };
-  }, []);
+    document.documentElement.classList.contains('dark')
+  ));
 
   // Listen for external auth notices (e.g. account suspension on redirect) & read sessionStorage
   useEffect(() => {
@@ -142,19 +127,6 @@ export default function Auth({ setCurrentView }) {
     }, 5000);
     return () => clearTimeout(timer);
   }, [error, success]);
-
-  const handleCycleQuote = async () => {
-    if (quoteLoading) return;
-    setQuoteLoading(true);
-    try {
-      const fresh = await fetchRandomStudentQuote();
-      setCurrentQuote(fresh);
-    } catch {
-      setCurrentQuote(getRandomCuratedQuote());
-    } finally {
-      setTimeout(() => setQuoteLoading(false), 300);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -273,29 +245,27 @@ export default function Auth({ setCurrentView }) {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-canvas text-text-primary flex flex-col lg:flex-row relative">
-      {/* Floating Top Notification (Fixed overlay — zero layout shift, zero DOM height changes) */}
+    <div className="auth-page min-h-screen w-full bg-canvas text-text-primary flex flex-col justify-between p-4 sm:p-8 relative">
+      {/* Floating Top Notification */}
       {(error || success) && (
         <div
           role="alert"
-          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-lg w-[92%] sm:w-auto px-4 py-3 rounded-xl shadow-2xl backdrop-blur-md flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300 border transition-all pointer-events-auto ${
-            error
-              ? 'bg-red-50/95 dark:bg-[#251010]/95 border-red-300 dark:border-red-900/60 text-red-900 dark:text-red-200 shadow-red-500/10'
-              : 'bg-emerald-50/95 dark:bg-[#0c2214]/95 border-emerald-300 dark:border-emerald-900/60 text-emerald-900 dark:text-emerald-200 shadow-emerald-500/10'
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-lg w-[92%] sm:w-auto px-4 py-3 rounded-xl border flex items-center gap-3 ${
+            error ? 'border-ink bg-caution text-ink' : 'border-border-strong bg-surface text-accent-forest'
           }`}
         >
           {error ? (
-            <AlertCircle size={18} className="text-red-600 dark:text-red-400 shrink-0" />
+            <AlertCircle size={18} className="shrink-0" />
           ) : (
-            <CheckCircle size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <CheckCircle size={18} className="shrink-0" />
           )}
-          <span className="text-xs sm:text-sm font-semibold leading-snug flex-1">
+          <span className="text-sm font-medium leading-snug flex-1">
             {error || success}
           </span>
           <button
             type="button"
             onClick={() => { setError(null); setSuccess(null); }}
-            className="p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-current/60 hover:text-current transition-colors cursor-pointer"
+            className="p-1 rounded-lg hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer"
             aria-label="Close notification"
           >
             <X size={15} />
@@ -303,332 +273,290 @@ export default function Auth({ setCurrentView }) {
         </div>
       )}
 
-      {/* =========================================================================
-          LEFT PANEL: Sleek Authentication Form (Full-width mobile, 45-50% desktop)
-      ========================================================================= */}
-      <div className="w-full lg:w-[48%] xl:w-[44%] flex flex-col justify-between p-4 sm:p-6 lg:p-7 h-full bg-canvas">
-        {/* Top Header: Logo & Return Action */}
-        <div className="flex items-center justify-between pb-2">
-          <div className="flex items-center gap-2">
-            <img
-              src={isDark ? '/learnopia-logo-dark-on.svg' : '/learnopia-logo-light-off.svg'}
-              alt="Learnopia"
-              className="w-7 h-7 object-contain shrink-0"
-            />
-            <span className="font-editorial text-lg sm:text-xl font-bold tracking-tight text-text-primary">
-              Learnopia
-            </span>
-          </div>
+      {/* Top Header: Logo & Return Action */}
+      <div className="w-full max-w-4xl mx-auto flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setCurrentView && setCurrentView('landing')}
+          className="flex items-center gap-2 cursor-pointer hover:opacity-85 transition-opacity"
+        >
+          <img
+            src={isDark ? '/learnopia-logo-dark-off.svg' : '/learnopia-logo-dark-on.svg'}
+            alt="Learnopia"
+            className="w-7 h-7 object-contain shrink-0"
+          />
+          <span className="text-xl font-semibold tracking-[-0.02em] text-text-primary">
+            Learnopia
+          </span>
+        </button>
 
+        <div className="flex items-center gap-3">
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="w-10 h-10 rounded-full hover:bg-surface-hover text-text-primary transition-colors cursor-pointer flex items-center justify-center"
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label="Toggle theme mode"
+            >
+              {isDark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          )}
           <button
+            type="button"
             onClick={() => setCurrentView && setCurrentView('landing')}
-            className="text-xs font-semibold text-text-secondary hover:text-text-primary flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="text-sm font-medium text-text-secondary hover:text-text-primary flex items-center gap-1.5 transition-colors cursor-pointer min-h-[40px]"
           >
-            <ArrowLeft size={13} />
-            <span>Back to Home</span>
-          </button>
-        </div>
-
-        {/* Center Auth Card Box */}
-        <div className="w-full max-w-md mx-auto my-auto space-y-3 sm:space-y-3.5">
-          {/* Headline & Subhead */}
-          <div className="space-y-1">
-            <h1 className="font-editorial text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
-              {isLogin ? 'Sign in to workspace' : 'Create your student account'}
-            </h1>
-            <p className="text-xs text-text-secondary leading-relaxed">
-              {isLogin
-                ? 'Access your course syllabus, attendance ledger, and semester notes.'
-                : 'Join peers and organize your entire academic schedule in one place.'}
-            </p>
-          </div>
-
-          {/* Mode Switcher Tabs */}
-          <div className="flex rounded-lg bg-surface border border-border-subtle p-0.5 shadow-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setIsLogin(true);
-                setError(null);
-                setSuccess(null);
-              }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                isLogin
-                  ? 'bg-accent-ink text-text-on-dark shadow-xs'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsLogin(false);
-                setError(null);
-                setSuccess(null);
-              }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                !isLogin
-                  ? 'bg-accent-ink text-text-on-dark shadow-xs'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              Register Free
-            </button>
-          </div>
-
-          {/* Quick Access Actions: Google OAuth & Guest Explorer */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={async () => {
-                setError(null);
-                setSuccess(null);
-                setGoogleLoading(true);
-                try {
-                  if (isSupabaseLive) {
-                    await loginWithGoogle();
-                  } else {
-                    googleLogin();
-                  }
-                } catch (err) {
-                  console.error('[Google Login Error]', err);
-                  setError(err?.message || 'Google Sign-In is unavailable. Please use email/password.');
-                } finally {
-                  setGoogleLoading(false);
-                }
-              }}
-              disabled={googleLoading}
-              className="w-full py-2 px-3 rounded-lg border border-border-strong bg-surface hover:bg-surface-hover text-xs font-semibold text-text-primary flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
-            >
-              <GoogleIcon />
-              <span>{googleLoading ? 'Connecting...' : isLogin ? 'Sign in with Google' : 'Sign up with Google'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (loginAsGuest) loginAsGuest();
-                if (setCurrentView) setCurrentView('my-learning');
-              }}
-              className="w-full py-2 px-3 rounded-lg border border-dashed border-border-strong bg-surface hover:bg-surface-hover text-xs font-semibold text-text-secondary hover:text-text-primary flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs group"
-              title="Explore all features in local guest mode"
-            >
-              <Sparkles size={13} className="text-accent-forest group-hover:scale-110 transition-transform shrink-0" />
-              <span>Guest</span>
-            </button>
-          </div>
-
-          {/* Divider */}
-          <div className="relative flex items-center justify-center my-0.5">
-            <div className="border-t border-border-subtle w-full" />
-            <span className="bg-canvas px-2 text-[10px] uppercase font-mono-tabular text-text-muted absolute">
-              OR USE EMAIL & PASSWORD
-            </span>
-          </div>
-
-          {/* Credentials Form */}
-          <form onSubmit={handleSubmit} className="space-y-2.5">
-            {!isLogin && (
-              <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-secondary mb-1 font-mono-tabular">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="Deepak Sharma"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-border-strong text-xs sm:text-sm bg-surface focus:outline-none focus:ring-1 focus:ring-accent-ink"
-                  required
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-secondary mb-1 font-mono-tabular">
-                Student Email
-              </label>
-              <input
-                type="email"
-                placeholder="you@university.edu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-border-strong text-xs sm:text-sm bg-surface focus:outline-none focus:ring-1 focus:ring-accent-ink"
-                required
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-text-secondary font-mono-tabular">
-                  Password
-                </label>
-                {isLogin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowForgotModal(true);
-                      setResetStep(1);
-                    }}
-                    className="text-[11px] text-text-muted hover:text-text-primary font-medium transition-colors cursor-pointer"
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="••••••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 pr-9 rounded-lg border border-border-strong text-xs sm:text-sm bg-surface focus:outline-none focus:ring-1 focus:ring-accent-ink font-mono-tabular"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer"
-                >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
-
-            {/* Remember Me / Terms Checkboxes */}
-            <div className="flex items-center justify-between text-xs pt-0.5">
-              <label className="flex items-center gap-1.5 cursor-pointer text-text-secondary select-none text-[11px]">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-border-strong text-accent-ink focus:ring-0 cursor-pointer"
-                />
-                <span>Remember this device</span>
-              </label>
-
-              {!isLogin && (
-                <div className="flex items-center gap-1.5 text-text-secondary text-[11px]">
-                  <input
-                    type="checkbox"
-                    id="agreeTerms"
-                    checked={agreeTerms}
-                    onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="rounded border-border-strong text-accent-ink cursor-pointer"
-                  />
-                  <label htmlFor="agreeTerms" className="cursor-pointer">
-                    Agree to{' '}
-                    <button
-                      type="button"
-                      onClick={() => setShowTermsModal(true)}
-                      className="font-semibold underline text-text-primary"
-                    >
-                      Terms
-                    </button>
-                  </label>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 rounded-lg text-xs sm:text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 disabled:opacity-50 transition-all shadow-sm cursor-pointer"
-            >
-              {loading ? 'Authenticating...' : isLogin ? 'Sign In to Workspace' : 'Create Free Student Account'}
-            </button>
-          </form>
-
-          {/* Toggle Sign In / Sign Up Link */}
-          <div className="text-center pt-2 border-t border-border-subtle text-xs text-text-secondary">
-            {isLogin ? "Don't have an account yet?" : 'Already registered?'}
-            <button
-              type="button"
-              onClick={() => {
-                setIsLogin(!isLogin);
-                setError(null);
-                setSuccess(null);
-              }}
-              className="ml-1.5 font-semibold text-text-primary underline cursor-pointer hover:text-accent-ink"
-            >
-              {isLogin ? 'Create one now' : 'Sign in here'}
-            </button>
-          </div>
-        </div>
-
-        {/* Minimal Footer */}
-        <div className="pt-3 text-center sm:text-left text-[11px] text-text-muted flex flex-col sm:flex-row items-center justify-between gap-1.5 border-t border-border-subtle">
-          <span>© 2026 Learnopia Academic OS</span>
-          <button
-            onClick={() => setShowTermsModal(true)}
-            className="hover:text-text-primary underline cursor-pointer"
-          >
-            Academic Code & Terms of Service
+            <ArrowLeft size={14} />
+            <span>Back</span>
           </button>
         </div>
       </div>
 
-      {/* =========================================================================
-          RIGHT PANEL: Minimalist Lined Copy-Page Notebook with Single Quote
-      ========================================================================= */}
-      <div className={`hidden lg:flex flex-1 ${
-        isDark ? 'bg-black text-text-primary border-border-subtle' : 'bg-[#ECE7DC] text-[#2C261E] border-[#DCD5C5]'
-      } h-full overflow-hidden flex-col justify-center items-center p-8 xl:p-14 relative select-none border-l`}>
-        {/* Clean Lined Notebook Copy-Page */}
-        <div
-          className={`w-full max-w-lg rounded-xl overflow-hidden relative shadow-xl border ${
-            isDark ? 'border-border-subtle' : 'border-[#DFD8C8]'
-          }`}
-          style={{
-            backgroundColor: isDark ? '#0D0D0E' : '#FAF7F0',
-            backgroundImage: isDark
-              ? 'repeating-linear-gradient(to bottom, transparent, transparent 31px, rgba(250, 204, 21, 0.1) 32px)'
-              : 'repeating-linear-gradient(to bottom, transparent, transparent 31px, rgba(175, 190, 205, 0.35) 32px)',
-            boxShadow: isDark
-              ? '0 20px 40px -15px rgba(0, 0, 0, 0.9), 0 0 0 1px #262626'
-              : '0 20px 40px -15px rgba(44, 38, 28, 0.2), 0 0 0 1px rgba(60, 50, 35, 0.06)'
-          }}
-        >
-          {/* Classic Margin Line */}
-          <div
-            className={`absolute top-0 bottom-0 w-[2px] pointer-events-none z-10 ${
-              isDark ? 'bg-yellow-400/60' : 'bg-red-400/50'
-            }`}
-            style={{ left: '56px' }}
-          />
+      <div className="auth-layout">
+        <aside className="auth-study-panel">
+          <p className="auth-study-panel__label">Learnopia workspace</p>
+          <h2>Your semester, in one place.</h2>
+          <p>Pick up your lectures, organize study files, and keep track of attendance.</p>
+          <div className="auth-study-panel__items">
+            {[
+              { icon: BookOpen, label: 'Course playlists' },
+              { icon: FolderOpen, label: 'Study folders' },
+              { icon: Calendar, label: 'Attendance tracker' }
+            ].map(({ icon: Icon, label }) => (
+              <div key={label}><Icon size={18} /> <span>{label}</span></div>
+            ))}
+          </div>
+        </aside>
+      <div className="w-full max-w-sm mx-auto py-8 space-y-6">
+        <div className="space-y-1.5 text-center">
+          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-text-primary">
+            {isLogin ? 'Sign in to Learnopia' : 'Create your account'}
+          </h1>
+          <p className="text-sm text-text-secondary">
+            {isLogin
+              ? 'Access your courses, attendance tracker, and notes.'
+              : 'Organize your university lectures and attendance in one place.'}
+          </p>
+        </div>
 
-          {/* Discreet Refresh Button */}
+        {/* Mode Switcher */}
+        <div className="flex rounded-lg bg-sidebar p-1">
           <button
             type="button"
-            onClick={handleCycleQuote}
-            disabled={quoteLoading}
-            className={`absolute top-3 right-3 p-1.5 rounded-lg transition-colors cursor-pointer z-20 ${
-              isDark ? 'text-zinc-500 hover:text-white hover:bg-zinc-800' : 'text-stone-400 hover:text-stone-700 hover:bg-stone-200/50'
+            onClick={() => {
+              setIsLogin(true);
+              setError(null);
+              setSuccess(null);
+            }}
+            className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+              isLogin
+                ? 'bg-surface text-text-primary font-semibold'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
-            title="Refresh quote"
           >
-            <RotateCw size={13} className={quoteLoading ? 'animate-spin' : ''} />
+            Sign In
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsLogin(false);
+              setError(null);
+              setSuccess(null);
+            }}
+            className={`flex-1 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+              !isLogin
+                ? 'bg-surface text-text-primary font-semibold'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Create Account
+          </button>
+        </div>
 
-          {/* Simple Quote & Author on Lined Paper */}
-          <div className="pl-20 pr-8 py-14 sm:py-16 space-y-4">
-            <blockquote className={`font-editorial text-2xl xl:text-3xl font-normal leading-[1.38] tracking-tight italic ${
-              isDark ? 'text-white' : 'text-[#2C261E]'
-            }`}>
-              “{currentQuote?.quote}”
-            </blockquote>
+        {/* Primary OAuth */}
+        <button
+          type="button"
+          onClick={async () => {
+            setError(null);
+            setSuccess(null);
+            setGoogleLoading(true);
+            try {
+              if (isSupabaseLive) {
+                await loginWithGoogle();
+              } else {
+                googleLogin();
+              }
+            } catch (err) {
+              console.error('[Google Login Error]', err);
+              setError(err?.message || 'Google Sign-In is unavailable. Please use email/password.');
+            } finally {
+              setGoogleLoading(false);
+            }
+          }}
+          disabled={googleLoading}
+          className="w-full min-h-[44px] py-2.5 px-4 rounded-lg border border-border-strong bg-surface hover:bg-surface-hover text-sm font-semibold text-text-primary flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <GoogleIcon />
+          <span>{googleLoading ? 'Connecting...' : isLogin ? 'Continue with Google' : 'Sign up with Google'}</span>
+        </button>
 
-            <div className="pt-2 flex items-center gap-3">
-              <div className={`w-8 h-[1.5px] ${isDark ? 'bg-[#FACC15]' : 'bg-stone-400'}`} />
-              <div className={`text-sm font-semibold font-sans ${
-                isDark ? 'text-[#FACC15]' : 'text-[#1C1917]'
-              }`}>
-                {currentQuote?.author}
-              </div>
+        {/* Divider */}
+        <div className="auth-divider">
+          <span className="text-xs text-text-muted">
+            or use email
+          </span>
+        </div>
+
+        {/* Credentials Form */}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!isLogin && (
+            <div>
+              <label htmlFor="auth-full-name" className="block text-sm font-medium text-text-primary mb-1.5">
+                Full name
+              </label>
+              <input
+                id="auth-full-name"
+                name="name"
+                type="text"
+                autoComplete="name"
+                placeholder="Enter your full name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="form-input"
+                required
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="auth-email" className="block text-sm font-medium text-text-primary mb-1.5">
+              Email address
+            </label>
+            <input
+              id="auth-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@university.edu"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="form-input"
+              required
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="auth-password" className="block text-sm font-medium text-text-primary">
+                Password
+              </label>
+              {isLogin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowForgotModal(true);
+                    setResetStep(1);
+                  }}
+                  className="text-xs text-text-secondary hover:text-text-primary font-medium transition-colors cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                id="auth-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                placeholder="Enter password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="form-input pr-10"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-text-muted hover:text-text-primary cursor-pointer"
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
             </div>
           </div>
+
+          <div className="flex items-center justify-between text-xs pt-0.5">
+            <label htmlFor="remember-device" className="flex items-center gap-2 cursor-pointer text-text-secondary select-none text-sm">
+              <input
+                id="remember-device"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="rounded border-border-strong accent-accent-ink cursor-pointer w-4 h-4"
+              />
+              <span>Remember device</span>
+            </label>
+
+            {!isLogin && (
+              <div className="flex items-center gap-2 text-text-secondary text-sm">
+                <input
+                  type="checkbox"
+                  id="agreeTerms"
+                  checked={agreeTerms}
+                  onChange={(e) => setAgreeTerms(e.target.checked)}
+                  className="rounded border-border-strong accent-accent-ink cursor-pointer w-4 h-4"
+                />
+                <label htmlFor="agreeTerms" className="cursor-pointer">
+                  Agree to{' '}
+                  <button
+                    type="button"
+                    onClick={() => setShowTermsModal(true)}
+                    className="font-semibold underline text-text-primary cursor-pointer"
+                  >
+                    Terms
+                  </button>
+                </label>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full min-h-[44px] py-2.5 rounded-lg text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+          >
+            {loading ? 'Authenticating...' : isLogin ? 'Sign In' : 'Create Account'}
+          </button>
+        </form>
+
+        {/* Quiet Secondary Guest Preview */}
+        <div className="pt-2 text-center border-t border-border-subtle space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (loginAsGuest) loginAsGuest();
+              if (setCurrentView) setCurrentView('my-learning');
+            }}
+            className="w-full min-h-[44px] py-2 px-3 rounded-lg hover:bg-surface-hover text-sm font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+          >
+            Continue as Guest (local preview only)
+          </button>
         </div>
+      </div>
+      </div>
+
+      {/* Minimal Footer */}
+      <div className="w-full max-w-4xl mx-auto pt-4 text-xs text-text-muted flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-border-subtle">
+        <span>© 2026 Learnopia</span>
+        <button
+          type="button"
+          onClick={() => setShowTermsModal(true)}
+          className="hover:text-text-primary underline cursor-pointer"
+        >
+          Terms of Service
+        </button>
       </div>
 
       {/* =========================================================================
@@ -636,34 +564,42 @@ export default function Auth({ setCurrentView }) {
       ========================================================================= */}
       {showForgotModal && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="forgot-password-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowForgotModal(false);
           }}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-12 p-4 overflow-y-auto bg-black/60 animate-fade-in"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setShowForgotModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-12 p-4 overflow-y-auto bg-ink/55 animate-fade-in"
         >
-          <div className="w-full max-w-md mb-8 rounded-xl border border-border-subtle bg-surface p-6 sm:p-8 shadow-modal space-y-4">
+          <div className="w-full max-w-md mb-8 rounded-xl border border-border-subtle bg-surface p-6 sm:p-8 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
               <div>
-                <span className="font-editorial text-2xl font-bold tracking-tight block">
-                  Reset Password
+                <span id="forgot-password-title" className="text-xl font-semibold tracking-tight block text-text-primary">
+                  Reset password
                 </span>
-                <span className="text-xs text-text-muted font-mono-tabular">STEP {resetStep} OF 3</span>
+                <span className="text-xs text-text-secondary font-mono-tabular">Step {resetStep} of 3</span>
               </div>
               <button
+                type="button"
+                aria-label="Close reset password dialog"
                 onClick={() => setShowForgotModal(false)}
-                className="p-1 rounded text-text-muted hover:text-text-primary cursor-pointer"
+                className="w-11 h-11 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-hover flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             {forgotError && (
-              <div className="p-3 rounded-lg border border-[#F8C8C8] bg-accent-danger-bg text-accent-danger text-xs">
+              <div role="alert" className="p-3 rounded-lg border border-ink bg-caution text-ink text-xs font-semibold">
                 {forgotError}
               </div>
             )}
             {forgotSuccess && (
-              <div className="p-3 rounded-lg border border-[#C2DEC9] bg-accent-forest-bg text-accent-forest text-xs">
+              <div role="status" className="p-3 rounded-lg border border-border-strong bg-canvas text-accent-forest text-xs font-medium">
                 {forgotSuccess}
               </div>
             )}
@@ -678,14 +614,14 @@ export default function Auth({ setCurrentView }) {
                   placeholder="student@university.edu"
                   value={forgotInput}
                   onChange={(e) => setForgotInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none focus:ring-1 focus:ring-accent-ink"
+                  className="w-full h-11 px-3.5 rounded-lg border border-border-strong text-sm bg-canvas focus:outline-none"
                   required
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs"
+                  className="w-full min-h-[44px] rounded-full text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
                 >
-                  Generate Recovery Code
+                  Generate recovery code
                 </button>
               </form>
             )}
@@ -700,14 +636,14 @@ export default function Auth({ setCurrentView }) {
                   placeholder="Enter 6-digit code"
                   value={verificationCode}
                   onChange={(e) => setVerificationCode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none focus:ring-1 focus:ring-accent-ink font-mono-tabular"
+                  className="w-full h-11 px-3.5 rounded-lg border border-border-strong text-sm bg-canvas focus:outline-none font-mono-tabular"
                   required
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs"
+                  className="w-full min-h-[44px] rounded-full text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
                 >
-                  Verify Code
+                  Verify code
                 </button>
               </form>
             )}
@@ -722,7 +658,7 @@ export default function Auth({ setCurrentView }) {
                   placeholder="New password (min 6 chars)"
                   value={newResetPassword}
                   onChange={(e) => setNewResetPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none focus:ring-1 focus:ring-accent-ink font-mono-tabular"
+                  className="w-full h-11 px-3.5 rounded-lg border border-border-strong text-sm bg-canvas focus:outline-none font-mono-tabular"
                   required
                 />
                 <input
@@ -730,14 +666,14 @@ export default function Auth({ setCurrentView }) {
                   placeholder="Confirm new password"
                   value={confirmResetPassword}
                   onChange={(e) => setConfirmResetPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none focus:ring-1 focus:ring-accent-ink font-mono-tabular"
+                  className="w-full h-11 px-3.5 rounded-lg border border-border-strong text-sm bg-canvas focus:outline-none font-mono-tabular"
                   required
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs"
+                  className="w-full min-h-[44px] rounded-full text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
                 >
-                  Set New Password
+                  Set new password
                 </button>
               </form>
             )}
@@ -745,40 +681,47 @@ export default function Auth({ setCurrentView }) {
         </div>
       )}
 
-      {/* Guest / Recruiter Mode Confirmation Modal */}
+      {/* Guest Explorer Modal */}
       {showGuestModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center pt-8 sm:pt-14 p-4 animate-fade-in">
-          <div className="w-full max-w-md rounded-xl border border-border-strong bg-surface p-6 shadow-modal space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guest-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowGuestModal(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setShowGuestModal(false);
+          }}
+          className="fixed inset-0 z-50 bg-ink/55 flex items-start justify-center pt-8 sm:pt-14 p-4 animate-fade-in"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border-strong bg-surface p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-accent-forest/10 text-accent-forest flex items-center justify-center shrink-0">
-                  <Sparkles size={16} />
-                </div>
-                <div>
-                  <h3 className="font-editorial text-base sm:text-lg font-bold text-text-primary">
-                    Guest & Recruiter Explorer
-                  </h3>
-                  <p className="text-[11px] font-mono-tabular text-text-muted">
-                    Static Demonstration & System Preview
-                  </p>
-                </div>
+              <div>
+                <h3 id="guest-modal-title" className="text-lg font-semibold text-text-primary">
+                  Guest preview
+                </h3>
+                <p className="text-xs text-text-secondary">
+                  Local browser session only
+                </p>
               </div>
               <button
+                type="button"
+                aria-label="Close guest dialog"
                 onClick={() => setShowGuestModal(false)}
-                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                className="w-11 h-11 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-hover flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="space-y-2.5 text-xs text-text-secondary leading-relaxed bg-subtle/50 p-3.5 rounded-xl border border-border-subtle">
+            <div className="space-y-2 text-xs text-text-secondary leading-relaxed bg-canvas p-4 rounded-lg border border-border-subtle">
               <p className="font-medium text-text-primary">
-                Explore Learnopia Academic OS without registering:
+                Explore public courses and local workspace features without registering:
               </p>
-              <ul className="space-y-1.5 list-disc list-inside text-text-muted text-[11.5px]">
-                <li><strong className="text-text-primary">Interactive Preview:</strong> Browse full degree curricula, semester vaults, attendance ledger, and campus marketplace.</li>
-                <li><strong className="text-text-primary">Read-Only Static Mode:</strong> Modifying folders or uploading local files will <span className="underline decoration-accent-danger text-accent-danger font-semibold">not</span> be written to the live Supabase database.</li>
-                <li><strong className="text-text-primary">Recruiter Ready:</strong> Tailored for evaluation, technical interviews, and visiting faculty demonstrations.</li>
+              <ul className="space-y-1.5 list-disc list-inside text-text-secondary">
+                <li><strong className="text-text-primary">Course catalog &amp; viewer:</strong> open public courses and materials directly.</li>
+                <li><strong className="text-text-primary">Local storage only:</strong> folder edits and attendance logs in Guest mode stay in this browser and do not sync to the account database.</li>
               </ul>
             </div>
 
@@ -786,7 +729,7 @@ export default function Auth({ setCurrentView }) {
               <button
                 type="button"
                 onClick={() => setShowGuestModal(false)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
+                className="min-h-[44px] px-4 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
               >
                 Cancel
               </button>
@@ -797,10 +740,9 @@ export default function Auth({ setCurrentView }) {
                   if (loginAsGuest) loginAsGuest();
                   if (setCurrentView) setCurrentView('my-learning');
                 }}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs flex items-center gap-1.5"
+                className="min-h-[44px] px-5 rounded-full text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
               >
-                <span>Enter Workspace as Guest</span>
-                <Sparkles size={13} />
+                Continue as guest
               </button>
             </div>
           </div>

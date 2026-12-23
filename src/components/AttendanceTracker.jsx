@@ -6,6 +6,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useDatabase } from '../context/DatabaseContext';
+import { ensureGuestAttendanceDemo } from '../utils/guestAttendanceDemo';
+import { Dialog, StatusLabel } from './ui/EditorialPrimitives';
 import {
   Calendar,
   Clock,
@@ -33,35 +35,33 @@ import {
   Code,
   Check,
   X,
-  Zap
+  Zap,
+  Pencil
 } from 'lucide-react';
 
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const DEFAULT_ROUTINE = {
-  Monday: [
-    { id: 'cls-mon-0', subject: 'Data Structures & Algorithms', startTime24: '09:30', durationHours: 1, durationMins: 30, startTime: '09:30 AM', endTime: '11:00 AM', room: 'Lab 3', isLab: true, points: 2, minTarget: 75 },
-    { id: 'cls-mon-1', subject: 'Database Management Systems', startTime24: '11:15', durationHours: 1, durationMins: 0, startTime: '11:15 AM', endTime: '12:15 PM', room: 'Room 402', isLab: false, points: 1, minTarget: 75 }
-  ],
-  Tuesday: [
-    { id: 'cls-tue-0', subject: 'Computer Organization & Architecture', startTime24: '10:00', durationHours: 1, durationMins: 0, startTime: '10:00 AM', endTime: '11:00 AM', room: 'Room 201', isLab: false, points: 1, minTarget: 75 },
-    { id: 'cls-tue-1', subject: 'Formal Language & Automata Theory', startTime24: '11:15', durationHours: 1, durationMins: 0, startTime: '11:15 AM', endTime: '12:15 PM', room: 'Room 201', isLab: false, points: 1, minTarget: 75 }
-  ],
-  Wednesday: [
-    { id: 'cls-wed-0', subject: 'Discrete Mathematics', startTime24: '09:00', durationHours: 1, durationMins: 30, startTime: '09:00 AM', endTime: '10:30 AM', room: 'Room 105', isLab: false, points: 1, minTarget: 75 },
-    { id: 'cls-wed-1', subject: 'Object Oriented Programming (Java)', startTime24: '11:00', durationHours: 1, durationMins: 30, startTime: '11:00 AM', endTime: '12:30 PM', room: 'Software Lab 2', isLab: true, points: 2, minTarget: 75 }
-  ],
-  Thursday: [
-    { id: 'cls-thu-0', subject: 'Operating Systems', startTime24: '10:30', durationHours: 1, durationMins: 30, startTime: '10:30 AM', endTime: '12:00 PM', room: 'Room 304', isLab: false, points: 1, minTarget: 75 },
-    { id: 'cls-thu-1', subject: 'Design & Analysis of Algorithms', startTime24: '13:00', durationHours: 2, durationMins: 0, startTime: '01:00 PM', endTime: '03:00 PM', room: 'Room 304', isLab: true, points: 2, minTarget: 75 }
-  ],
-  Friday: [
-    { id: 'cls-fri-0', subject: 'Software Engineering', startTime24: '10:00', durationHours: 1, durationMins: 0, startTime: '10:00 AM', endTime: '11:00 AM', room: 'Room 302', isLab: false, points: 1, minTarget: 75 },
-    { id: 'cls-fri-1', subject: 'Web Development Lab', startTime24: '14:00', durationHours: 2, durationMins: 0, startTime: '02:00 PM', endTime: '04:00 PM', room: 'Web Lab 1', isLab: true, points: 2, minTarget: 75 }
-  ],
+  Monday: [],
+  Tuesday: [],
+  Wednesday: [],
+  Thursday: [],
+  Friday: [],
   Saturday: [],
   Sunday: []
 };
+
+const STARTER_CLASS_IDS = new Set([
+  'cls-mon-0', 'cls-mon-1', 'cls-tue-0', 'cls-tue-1', 'cls-wed-0', 'cls-wed-1',
+  'cls-thu-0', 'cls-thu-1', 'cls-fri-0', 'cls-fri-1'
+]);
+
+export function removeStarterRoutineItems(routine = {}) {
+  return Object.fromEntries(Object.keys(DEFAULT_ROUTINE).map((day) => [
+    day,
+    (Array.isArray(routine?.[day]) ? routine[day] : []).filter((item) => !STARTER_CLASS_IDS.has(item?.id))
+  ]));
+}
 
 // Robust Parser & Sanitizer for Raw / AI-generated Routine JSON
 function sanitizeAndFormatRoutineJson(rawJson) {
@@ -265,7 +265,7 @@ const sortClassesByTime = (classList) => {
   });
 };
 
-export default function AttendanceTracker() {
+export default function AttendanceTracker({ initialTab = 'tracker' }) {
   const {
     currentUser,
     saveUserRoutineToDb,
@@ -278,6 +278,10 @@ export default function AttendanceTracker() {
   } = useDatabase();
 
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
+  const [openMoreStatusId, setOpenMoreStatusId] = useState(null);
+  const [editingSubjectKey, setEditingSubjectKey] = useState(null);
+  const [showFullBreakdown, setShowFullBreakdown] = useState(false);
+  const [showUnloggedSubjects, setShowUnloggedSubjects] = useState(false);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -286,6 +290,7 @@ export default function AttendanceTracker() {
   }, []);
 
   const userId = currentUser?.id || 'guest';
+  const guestDemo = useMemo(() => userId === 'guest' ? ensureGuestAttendanceDemo() : null, [userId]);
   const routineKey = `learnopia_attendance_routine_${userId}`;
   const logsKey = `learnopia_attendance_logs_${userId}`;
   const archivesKey = `learnopia_archived_semesters_${userId}`;
@@ -380,7 +385,7 @@ export default function AttendanceTracker() {
 
       setShowImportModal(false);
       setImportCodeInput('');
-      setRoutineToast(`✅ Routine (${data.shareCode}) successfully imported!`);
+      setRoutineToast(`Routine ${data.shareCode} imported.`);
       setTimeout(() => setRoutineToast(''), 4500);
     } catch (err) {
       setImportError(err?.message || 'Failed to load routine. Please check the ID.');
@@ -399,7 +404,7 @@ export default function AttendanceTracker() {
       const code = await createSharedRoutine(sanitized.routine, sanitized.semesterStartDate, 'Admin Curated Routine');
       setAdminGeneratedCode(code);
       setAdminCodeCopied(false);
-      setRoutineToast(`✅ Routine ID ${code} generated and saved!`);
+      setRoutineToast(`Routine ${code} generated and saved.`);
       setTimeout(() => setRoutineToast(''), 4500);
     } catch (err) {
       setAdminJsonError(err.message || 'Invalid routine JSON format.');
@@ -410,11 +415,25 @@ export default function AttendanceTracker() {
   const [selectedDate, setSelectedDate] = useState(() => formatLocalDate(new Date()));
 
   // Tab state: 'tracker' | 'routine' | 'analytics'
-  const [activeTab, setActiveTab] = useState('tracker');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 'theories' | 'labs'
   const [showEndSemModal, setShowEndSemModal] = useState(false);
   const [showStartDateModal, setShowStartDateModal] = useState(false);
   const [showAddClassForm, setShowAddClassForm] = useState(false);
+  const [editingRoutineItem, setEditingRoutineItem] = useState(null);
+  const [pendingDeleteRoutine, setPendingDeleteRoutine] = useState(null);
+  const [pendingDeleteExtra, setPendingDeleteExtra] = useState(null);
+  const [pendingDeleteArchive, setPendingDeleteArchive] = useState(null);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setOpenMoreStatusId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Semester Start Date State
   const [semesterStartDate, setSemesterStartDate] = useState(() => {
@@ -455,25 +474,14 @@ export default function AttendanceTracker() {
         try {
           const parsed = JSON.parse(savedUserRoutine);
           if (parsed && typeof parsed === 'object') {
-            // Check if user has classes; also ensure default days like Wednesday are populated if empty
-            const merged = { ...DEFAULT_ROUTINE, ...parsed };
-            // If any specific default day is empty in parsed but present in default, keep default
-            ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].forEach((day) => {
-              if ((!merged[day] || merged[day].length === 0) && DEFAULT_ROUTINE[day]?.length > 0) {
-                merged[day] = DEFAULT_ROUTINE[day];
-              }
-            });
-            const hasClasses = Object.values(merged).some(arr => Array.isArray(arr) && arr.length > 0);
-            if (hasClasses) {
-              // Persist back merged routine so future reads have full timetable
-              localStorage.setItem(routineKey, JSON.stringify(merged));
-              return merged;
-            }
+            const cleaned = removeStarterRoutineItems(parsed);
+            localStorage.setItem(routineKey, JSON.stringify(cleaned));
+            return cleaned;
           }
         } catch {}
       }
     }
-    return DEFAULT_ROUTINE;
+    return guestDemo?.routine || DEFAULT_ROUTINE;
   });
 
   // Attendance Records Log State
@@ -484,7 +492,7 @@ export default function AttendanceTracker() {
         try { return JSON.parse(savedUserLogs); } catch {}
       }
     }
-    return {};
+    return guestDemo?.logs || {};
   });
 
   // Archived Semesters Summary State
@@ -512,7 +520,10 @@ export default function AttendanceTracker() {
         if (getUserRoutineFromDb) {
           const dbRoutineData = await getUserRoutineFromDb(userId);
           if (dbRoutineData && isMounted) {
-            if (dbRoutineData.routine_json) setRoutine(dbRoutineData.routine_json);
+            if (dbRoutineData.routine_json) {
+              const cleanedRoutine = removeStarterRoutineItems(dbRoutineData.routine_json);
+              setRoutine(cleanedRoutine);
+            }
             if (dbRoutineData.semester_start_date) {
               setSemesterStartDate(dbRoutineData.semester_start_date);
               setTempStartDateInput(dbRoutineData.semester_start_date);
@@ -570,7 +581,10 @@ export default function AttendanceTracker() {
 
   // Form State for Routine Manager
   const [editingDay, setEditingDay] = useState('Monday');
+  const [selectedRoutineDays, setSelectedRoutineDays] = useState(['Monday']);
   const [newSubName, setNewSubName] = useState('');
+  const [routineKind, setRoutineKind] = useState('theory');
+  const [routineLink, setRoutineLink] = useState('');
   const [newStartTime24, setNewStartTime24] = useState('09:00');
   const [durationHours, setDurationHours] = useState('1'); // 1 hour default
   const [durationMins, setDurationMins] = useState('0'); // 0 mins default
@@ -600,6 +614,10 @@ export default function AttendanceTracker() {
   const isSelectedPastDay = selectedDate < todayStr;
 
   const activeRoutine = useMemo(() => ensureRoutineHasUniqueIds(routine), [routine]);
+  const hasAnyScheduledClasses = useMemo(
+    () => Object.values(activeRoutine).some((classes) => classes.length > 0),
+    [activeRoutine]
+  );
 
   const dateObj = useMemo(() => parseLocalDate(selectedDate), [selectedDate]);
   const dayName = useMemo(() => DAYS_OF_WEEK[dateObj.getDay()], [dateObj]);
@@ -778,7 +796,7 @@ export default function AttendanceTracker() {
   // Add Class to Routine with Flexible Hours & Minutes Duration
   const handleAddRoutineClass = (e) => {
     e.preventDefault();
-    if (!newSubName.trim()) return;
+    if (!newSubName.trim() || selectedRoutineDays.length === 0) return;
 
     const startTimeFormatted = format12HourTime(newStartTime24);
     const endTimeFormatted = calculateEndTimeFromHM(newStartTime24, durationHours, durationMins);
@@ -787,6 +805,9 @@ export default function AttendanceTracker() {
     const newClass = {
       id: `r-${Date.now()}`,
       subject: newSubName.trim(),
+      kind: routineKind === 'theory' ? 'class' : routineKind,
+      isLab: routineKind === 'lab',
+      attachmentUrl: routineLink.trim(),
       startTime24: newStartTime24,
       startTime: startTimeFormatted,
       endTime: endTimeFormatted,
@@ -798,13 +819,20 @@ export default function AttendanceTracker() {
       minTarget: parseInt(targetPercent, 10) || 75
     };
 
-    const dayList = routine[editingDay] || [];
-    const updatedDayList = sortClassesByTime([...dayList, newClass]);
-
-    const updatedRoutine = {
-      ...routine,
-      [editingDay]: updatedDayList
-    };
+    const chosenDays = editingRoutineItem ? [editingRoutineItem.day] : selectedRoutineDays;
+    const updatedRoutine = { ...routine };
+    if (editingRoutineItem) {
+      Object.keys(updatedRoutine).forEach((day) => {
+        updatedRoutine[day] = sortClassesByTime((updatedRoutine[day] || []).map((item) => {
+          const matchesEdit = (item.seriesId || item.id) === editingRoutineItem.seriesId;
+          return matchesEdit ? { ...item, ...newClass, id: item.id, seriesId: item.seriesId || item.id } : item;
+        }));
+      });
+    } else {
+      chosenDays.forEach((day) => {
+        updatedRoutine[day] = sortClassesByTime([...(updatedRoutine[day] || []), { ...newClass, seriesId: newClass.id, id: `r-${Date.now()}-${day}` }]);
+      });
+    }
 
     setRoutine(updatedRoutine);
 
@@ -813,14 +841,38 @@ export default function AttendanceTracker() {
     }
 
     setNewSubName('');
+    setRoutineLink('');
+    setEditingRoutineItem(null);
+    const [startHour, startMinute] = newStartTime24.split(':').map(Number);
+    const nextStartSafe = (startHour * 60 + startMinute + (totalMins || 60)) % (24 * 60);
+    setNewStartTime24(`${String(Math.floor(nextStartSafe / 60)).padStart(2, '0')}:${String(nextStartSafe % 60).padStart(2, '0')}`);
+  };
+
+  const handleEditRoutineItem = (day, item) => {
+    setEditingRoutineItem({ day, id: item.id, seriesId: item.seriesId || item.id });
+    setNewSubName(item.subject || '');
+    setRoutineKind(item.kind === 'class' ? (item.isLab ? 'lab' : 'theory') : (item.kind || (item.isLab ? 'lab' : 'theory')));
+    setRoutineLink(item.attachmentUrl || '');
+    setNewStartTime24(item.startTime24 || '09:00');
+    const total = Number(item.duration || 60);
+    setDurationHours(String(Math.floor(total / 60)));
+    setDurationMins(String(total % 60));
+    setNewRoom(item.room || '');
+    const seriesDays = Object.entries(routine)
+      .filter(([, items]) => (items || []).some((entry) => (entry.seriesId || entry.id) === (item.seriesId || item.id)))
+      .map(([dayName]) => dayName);
+    setSelectedRoutineDays(seriesDays.length ? seriesDays : [day]);
+    setShowAddClassForm(true);
   };
 
   // Delete class from routine
   const handleDeleteRoutineClass = (day, classId) => {
-    const updatedRoutine = {
-      ...routine,
-      [day]: sortClassesByTime((routine[day] || []).filter((c) => c.id !== classId))
-    };
+    const selected = (routine[day] || []).find((item) => item.id === classId);
+    const seriesId = selected?.seriesId || classId;
+    const updatedRoutine = Object.fromEntries(Object.entries(routine).map(([dayName, items]) => [
+      dayName,
+      sortClassesByTime((items || []).filter((item) => (item.seriesId || item.id) !== seriesId))
+    ]));
 
     setRoutine(updatedRoutine);
 
@@ -886,11 +938,13 @@ export default function AttendanceTracker() {
 
             target: cls.minTarget || 75,
             points: cls.points || 1,
-            isLab: Boolean(cls.isLab)
+            isLab: Boolean(cls.isLab),
+            kind: cls.kind || 'class'
           };
         } else {
           if (cls.points) statsMap[cls.subject].points = cls.points;
           if (cls.isLab !== undefined) statsMap[cls.subject].isLab = cls.isLab;
+          if (cls.kind) statsMap[cls.subject].kind = cls.kind;
         }
       });
     });
@@ -956,7 +1010,8 @@ export default function AttendanceTracker() {
               totalConductedPoints: 0,
               target: 75,
               points: extCls.points || 1,
-              isLab: Boolean(extCls.isLab)
+              isLab: Boolean(extCls.isLab),
+              kind: extCls.kind || 'class'
             };
           }
 
@@ -1022,18 +1077,22 @@ export default function AttendanceTracker() {
   }, [activeRoutine, logs, semesterStartDate, selectedDate, todayStr, autoMarkAbsent]);
 
   // Analytics Category Counts & Filtered List
-  const theorySubjectsCount = useMemo(() => subjectAnalytics.filter((s) => !s.isLab).length, [subjectAnalytics]);
-  const labSubjectsCount = useMemo(() => subjectAnalytics.filter((s) => s.isLab).length, [subjectAnalytics]);
-
   const filteredSubjectAnalytics = useMemo(() => {
     if (subjectFilter === 'theories') {
-      return subjectAnalytics.filter((sub) => !sub.isLab);
+      return subjectAnalytics.filter((sub) => !sub.isLab && sub.kind !== 'habit' && sub.kind !== 'occasional');
     }
     if (subjectFilter === 'labs') {
-      return subjectAnalytics.filter((sub) => sub.isLab);
+      return subjectAnalytics.filter((sub) => sub.isLab || sub.kind === 'lab');
+    }
+    if (subjectFilter === 'habits' || subjectFilter === 'occasional') {
+      return subjectAnalytics.filter((sub) => sub.kind === subjectFilter);
     }
     return subjectAnalytics;
   }, [subjectAnalytics, subjectFilter]);
+  const unloggedSubjectCount = filteredSubjectAnalytics.filter((sub) => !sub.totalConductedCount).length;
+  const visibleSubjectAnalytics = showUnloggedSubjects
+    ? filteredSubjectAnalytics
+    : filteredSubjectAnalytics.filter((sub) => sub.totalConductedCount > 0);
 
   // Overall Total Summary & Multi-Metric Breakdown
   const overallStats = useMemo(() => {
@@ -1174,7 +1233,29 @@ export default function AttendanceTracker() {
     }
   }, [overallStats, userId]);
 
-  // End Semester Handler -> Clears & Resets Routine Completely
+  const handleExportAttendanceJson = () => {
+    try {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        semesterStartDate,
+        routine,
+        logs,
+        archivedSemesters,
+        summary: overallStats
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `learnopia-attendance-${semesterStartDate || 'backup'}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {}
+  };
+
+  // Archive current semester snapshot, then reset active tracker for new semester
   const handleConfirmNewSemester = () => {
     if (!tempStartDateInput) return;
 
@@ -1186,7 +1267,9 @@ export default function AttendanceTracker() {
       totalConducted: overallStats.totConducted,
       totalAttended: overallStats.totAttended,
       percentage: overallStats.pct,
-      subjects: subjectAnalytics
+      subjects: subjectAnalytics,
+      routineSnapshot: routine,
+      logsSnapshot: logs
     };
 
     const nextArchives = [summaryRecord, ...archivedSemesters];
@@ -1216,340 +1299,522 @@ export default function AttendanceTracker() {
   };
 
   return (
-    <div className="w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-20 animate-fade-in" style={styles.container}>
-      {/* Consolidated Top Action & Navigation Bar */}
-      <div className="glass-panel" style={{
-        padding: isMobile ? '8px 10px' : '12px 18px',
-        marginBottom: '16px',
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: isMobile ? '8px' : '10px'
-      }}>
-        {/* Left Side: Navigation Tabs (Single Line on All Screens) */}
-        <div style={{
-          display: 'flex',
-          gap: isMobile ? '4px' : '6px',
-          alignItems: 'center',
-          flexWrap: 'nowrap',
-          width: isMobile ? '100%' : 'auto'
-        }}>
+    <div className="attendance-page w-full max-w-[1200px] mx-auto px-4 sm:px-5 lg:px-6 pt-6 pb-20 animate-fade-in">
+      {/* Consolidated Top Bar (Open, Hairline-Divided) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-7">
+        {/* Tabs */}
+        <div role="tablist" aria-label="Attendance views" className="flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-full bg-surface-sunken p-1">
           <button
-            className={`btn ${activeTab === 'tracker' ? 'btn-primary' : 'btn-secondary'}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'tracker'}
             onClick={() => setActiveTab('tracker')}
-            style={{
-              flex: isMobile ? '1 1 0' : 'none',
-              minWidth: 0,
-              fontSize: isMobile ? '0.72rem' : '0.82rem',
-              padding: isMobile ? '6px 4px' : '6px 12px',
-              justifyContent: 'center',
-              whiteSpace: 'nowrap',
-              gap: isMobile ? '4px' : '6px'
-            }}
+            className={`px-4 min-h-[44px] rounded-full text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'tracker'
+                ? 'bg-accent-ink text-text-on-dark font-semibold'
+                : 'text-text-secondary hover:text-text-primary hover:bg-surface'
+            }`}
           >
-            <CalendarCheck size={isMobile ? 13 : 15} style={{ flexShrink: 0 }} />
-            <span>{isMobile ? 'Logger' : 'Daily Logger'}</span>
+            <CalendarCheck size={15} />
+            <span>Today</span>
           </button>
           <button
-            className={`btn ${activeTab === 'routine' ? 'btn-primary' : 'btn-secondary'}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'routine'}
             onClick={() => setActiveTab('routine')}
-            style={{
-              flex: isMobile ? '1 1 0' : 'none',
-              minWidth: 0,
-              fontSize: isMobile ? '0.72rem' : '0.82rem',
-              padding: isMobile ? '6px 4px' : '6px 12px',
-              justifyContent: 'center',
-              whiteSpace: 'nowrap',
-              gap: isMobile ? '4px' : '6px'
-            }}
+            className={`px-4 min-h-[44px] rounded-full text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'routine'
+                ? 'bg-accent-ink text-text-on-dark font-semibold'
+                : 'text-text-secondary hover:text-text-primary hover:bg-surface'
+            }`}
           >
-            <Settings size={isMobile ? 13 : 15} style={{ flexShrink: 0 }} />
-            <span>{isMobile ? 'Timetable' : 'Weekly Timetable'}</span>
+            <Settings size={15} />
+            <span>Schedules</span>
           </button>
           <button
-            className={`btn ${activeTab === 'analytics' ? 'btn-primary' : 'btn-secondary'}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'analytics'}
             onClick={() => setActiveTab('analytics')}
-            style={{
-              flex: isMobile ? '1 1 0' : 'none',
-              minWidth: 0,
-              fontSize: isMobile ? '0.72rem' : '0.82rem',
-              padding: isMobile ? '6px 4px' : '6px 12px',
-              justifyContent: 'center',
-              whiteSpace: 'nowrap',
-              gap: isMobile ? '4px' : '6px'
-            }}
+            className={`px-4 min-h-[44px] rounded-full text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'analytics'
+                ? 'bg-accent-ink text-text-on-dark font-semibold'
+                : 'text-text-secondary hover:text-text-primary hover:bg-surface'
+            }`}
           >
-            <TrendingUp size={isMobile ? 13 : 15} style={{ flexShrink: 0 }} />
-            <span>{isMobile ? 'Analytics' : 'Analytics'}</span>
+            <TrendingUp size={15} />
+            <span>Analytics</span>
           </button>
         </div>
 
-        {/* Right Side: Semester Date & New Semester Controls (Single Line on All Screens) */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: isMobile ? 'space-between' : 'flex-end',
-          width: isMobile ? '100%' : 'auto',
-          gap: isMobile ? '8px' : '10px',
-          flexWrap: 'nowrap',
-          fontSize: isMobile ? '0.72rem' : '0.78rem'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-secondary)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            <Calendar size={13} color="var(--primary)" style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Started: <strong>{semesterStartDate}</strong>
-            </span>
-            <button
-              onClick={() => { setTempStartDateInput(semesterStartDate); setShowStartDateModal(true); }}
-              style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', textDecoration: 'underline', padding: 0, fontSize: isMobile ? '0.72rem' : '0.75rem', flexShrink: 0 }}
-            >
-              Change
-            </button>
-          </div>
+        {/* Semester Settings Entry (Progressive Disclosure) */}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <button
-            className={`btn btn-sm ${autoMarkAbsent ? 'btn-danger' : 'btn-secondary'}`}
-            onClick={toggleAutoMarkAbsent}
-            style={{
-              fontSize: isMobile ? '0.68rem' : '0.74rem',
-              padding: isMobile ? '4px 6px' : '5px 10px',
-              flexShrink: 0,
-              whiteSpace: 'nowrap',
-              gap: '4px'
-            }}
-            title={autoMarkAbsent
-              ? 'Unmarked past classes count as absent (penalizes attendance %). Click to switch to Unchanged mode.'
-              : 'Default: Unmarked classes leave your percentage unchanged. Click to switch to auto-mark as absent.'}
+            type="button"
+            onClick={() => { setTempStartDateInput(semesterStartDate); setShowStartDateModal(true); }}
+            className="min-h-[44px] px-4 rounded-lg text-sm font-semibold text-text-primary inline-flex items-center gap-2 cursor-pointer transition-colors hover:bg-surface-sunken"
           >
-            <span>Unmarked:</span>
-            <strong style={{ color: autoMarkAbsent ? '#f87171' : '#10b981' }}>
-              {autoMarkAbsent ? 'Count Absent' : 'Unchanged'}
-            </strong>
-          </button>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => { setTempStartDateInput(formatLocalDate(new Date())); setShowEndSemModal(true); }}
-            style={{ fontSize: isMobile ? '0.7rem' : '0.75rem', padding: isMobile ? '4px 8px' : '5px 10px', flexShrink: 0, whiteSpace: 'nowrap', gap: '4px' }}
-            title="Reset schedule & start fresh semester"
-          >
-            <RefreshCw size={12} style={{ flexShrink: 0 }} /> {isMobile ? 'New Sem' : 'New Semester'}
+            <Calendar size={14} className="text-text-secondary shrink-0" />
+            <span>Semester settings</span>
           </button>
         </div>
       </div>
 
-      {/* TAB 1: DAILY ATTENDANCE LOGGER */}
+      {/* TAB 1: DAILY ATTENDANCE LOGGER (OPEN LAYOUT, ZERO BOX-IN-BOX) */}
       {activeTab === 'tracker' && (
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(300px, 1fr))', gap: isMobile ? '16px' : '20px', textAlign: 'left' }}>
-          <div className="glass-panel" style={{ padding: isMobile ? '16px' : '20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-              <h3 style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', margin: 0, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Clock size={isMobile ? 16 : 18} color="var(--primary)" /> Classes for {selectedDate} ({dayName})
-              </h3>
-              <button onClick={toggleHoliday} className={`btn ${dayLog.isHoliday ? 'btn-primary' : 'btn-secondary'} btn-sm`} style={{ padding: isMobile ? '6px 10px' : undefined, fontSize: isMobile ? '0.7rem' : undefined }}>
-                <Sun size={isMobile ? 12 : 14} /> {dayLog.isHoliday ? 'Holiday' : 'Mark Holiday'}
-              </button>
+        <div className="max-w-4xl space-y-8 text-left">
+          {/* Date Visual Anchor + Stepper */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium text-text-muted mb-1">Daily attendance</p>
+              <h1 className="text-2xl sm:text-3xl font-semibold text-text-primary tracking-tight">
+                {dayName}, <span className="font-mono-tabular text-2xl">{selectedDate}</span>
+              </h1>
+              {!dayLog.isHoliday && scheduledToday.length > 0 && (() => {
+                const markedCount = scheduledToday.filter((cls) => Boolean(dayLog.classes?.[cls.id])).length;
+                const remainingCount = scheduledToday.length - markedCount;
+                return (
+                  <p className="text-sm text-text-secondary font-mono-tabular mt-1">
+                    {scheduledToday.length} {scheduledToday.length === 1 ? 'class' : 'classes'} • {markedCount} marked{remainingCount > 0 ? ` • ${remainingCount} remaining` : ' • All marked'}
+                  </p>
+                );
+              })()}
             </div>
 
-            {/* Quick 1-Click Day Stepper & Date Picker */}
-            <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '8px', flexWrap: 'wrap' }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-border-subtle bg-surface overflow-hidden">
+                <button
+                  type="button"
+                  onClick={handlePrevDay}
+                  disabled={isAtSemesterStart}
+                  aria-label="Previous day"
+                  className="w-10 h-10 flex items-center justify-center text-text-primary hover:bg-surface-hover disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <input
+                  type="date"
+                  aria-label="Select attendance date"
+                  value={selectedDate}
+                  min={semesterStartDate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) return;
+                    setSelectedDate(val < semesterStartDate ? semesterStartDate : val);
+                  }}
+                  className="h-10 px-2 bg-transparent text-sm font-mono-tabular text-text-primary border-x border-border-subtle focus:outline-none text-center"
+                />
+                <button
+                  type="button"
+                  onClick={handleNextDay}
+                  aria-label="Next day"
+                  className="w-10 h-10 flex items-center justify-center text-text-primary hover:bg-surface-hover cursor-pointer transition-colors"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+
               <button
-                onClick={handlePrevDay}
-                disabled={isAtSemesterStart}
-                className="btn btn-secondary btn-sm"
-                title={isAtSemesterStart ? "Semester Start Date Reached" : "Previous Day"}
-                style={{
-                  padding: isMobile ? '6px 10px' : '8px 12px',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  opacity: isAtSemesterStart ? 0.45 : 1,
-                  cursor: isAtSemesterStart ? 'not-allowed' : 'pointer'
-                }}
+                type="button"
+                onClick={toggleHoliday}
+                aria-pressed={!!dayLog.isHoliday}
+                className={`h-10 px-4 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  dayLog.isHoliday
+                    ? 'bg-accent-ink text-text-on-dark'
+                    : 'bg-surface-sunken hover:bg-surface-hover text-text-primary'
+                }`}
               >
-                <ChevronLeft size={isMobile ? 14 : 16} /> {isMobile ? '' : 'Prev'}
-              </button>
-              
-              <input
-                type="date"
-                className="form-input"
-                value={selectedDate}
-                min={semesterStartDate}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (!val) return;
-                  if (val < semesterStartDate) {
-                    setSelectedDate(semesterStartDate);
-                  } else {
-                    setSelectedDate(val);
-                  }
-                }}
-                style={{ flex: 1, minWidth: isMobile ? '100px' : '120px', textAlign: 'center', fontSize: isMobile ? '0.8rem' : undefined }}
-              />
-
-              <button onClick={handleNextDay} className="btn btn-secondary btn-sm" title="Next Day" style={{ padding: isMobile ? '6px 10px' : '8px 12px', whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                {isMobile ? '' : 'Next '}<ChevronRight size={isMobile ? 14 : 16} />
+                <Sun size={15} />
+                <span>{dayLog.isHoliday ? 'Holiday on' : 'Mark holiday'}</span>
               </button>
             </div>
+          </div>
 
-            {dayLog.isHoliday ? (
-              <div style={{ padding: isMobile ? '20px' : '30px', textAlign: 'center', background: 'rgba(245,158,11,0.1)', borderRadius: '12px', border: '1px solid rgba(245,158,11,0.2)' }}>
-                <Sun size={isMobile ? 28 : 32} color="#f59e0b" style={{ marginBottom: 8 }} />
-                <h4 style={{ color: '#ffffff', margin: 0, fontSize: isMobile ? '1rem' : undefined }}>Official Holiday / Off Day</h4>
-                <p style={{ fontSize: isMobile ? '0.75rem' : '0.8rem', color: 'var(--text-secondary)', marginTop: 4 }}>No classes count against your attendance record on holidays.</p>
-              </div>
-            ) : scheduledToday.length === 0 ? (
-              <div style={{ padding: isMobile ? '20px' : '30px', textAlign: 'center', background: 'var(--bg-surface)', borderRadius: '12px' }}>
-                <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.8rem' : '0.85rem' }}>No classes scheduled in your weekly routine for {dayName}.</p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {scheduledToday.map((cls) => {
-                  const rawStatus = dayLog.classes ? dayLog.classes[cls.id] : undefined;
-                  const status = rawStatus;
-                  const isWeighted = (cls.points || 1) > 1;
+          {dayLog.isHoliday ? (
+            <div className="py-10 px-6 rounded-xl border border-border-subtle bg-surface text-center space-y-2">
+              <Sun size={24} className="text-ink mx-auto" />
+              <h2 className="text-base font-semibold text-text-primary">Holiday / Off day</h2>
+              <p className="text-sm text-text-secondary max-w-md mx-auto">
+                No classes count toward your attendance percentage on holidays.
+              </p>
+            </div>
+          ) : scheduledToday.length === 0 ? (
+            <div className="py-10 px-5 rounded-xl bg-surface-sunken text-center space-y-2">
+              {hasAnyScheduledClasses ? (
+                <>
+                  <p className="text-base font-medium text-text-primary">No classes scheduled on {dayName}</p>
+                  <p className="text-sm text-text-secondary">You can log a one-time extra session below.</p>
+                </>
+              ) : (
+                <>
+                  <Calendar size={23} className="mx-auto text-accent-ink" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-text-primary">Set up your timetable</h2>
+                  <p className="text-sm text-text-secondary max-w-md mx-auto">
+                    Add the classes you attend each week. Once they’re here, you can mark attendance from this page.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('routine')}
+                    className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent-ink px-4 text-sm font-semibold text-text-on-dark hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink focus-visible:ring-offset-2"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    Add your first class
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {scheduledToday.map((cls) => {
+                const rawStatus = dayLog.classes ? dayLog.classes[cls.id] : undefined;
+                const routineTone = cls.kind === 'habit' ? 'habit' : cls.kind === 'occasional' ? 'occasional' : cls.isLab ? 'lab' : 'theory';
+                const isWeighted = (cls.points || 1) > 1;
+                const moreOpen = openMoreStatusId === cls.id;
 
-                  // Background & Border styling
-                  let bgStyle = 'rgba(255,255,255,0.02)';
-                  let borderStyle = '1px solid rgba(255,255,255,0.06)';
+                const statusText = rawStatus === 'attended'
+                  ? 'Present'
+                  : rawStatus === 'absent'
+                  ? 'Absent'
+                  : rawStatus === 'massbunk'
+                  ? 'Mass bunk'
+                  : rawStatus === 'cancelled'
+                  ? 'Cancelled'
+                  : autoMarkAbsent && isSelectedPastDay
+                  ? 'Unmarked (counted absent)'
+                  : 'Unmarked';
 
-                  if (status === 'attended') {
-                    if (isWeighted) {
-                      bgStyle = 'rgba(59,130,246,0.12)';
-                      borderStyle = '1px solid rgba(59,130,246,0.4)';
-                    } else {
-                      bgStyle = 'rgba(16,185,129,0.08)';
-                      borderStyle = '1px solid rgba(16,185,129,0.2)';
-                    }
-                  } else if (status === 'massbunk') {
-                    bgStyle = 'rgba(245,158,11,0.08)';
-                    borderStyle = '1px solid rgba(245,158,11,0.2)';
-                  } else if (status === 'cancelled') {
-                    bgStyle = 'rgba(255,255,255,0.03)';
-                    borderStyle = '1px solid rgba(255,255,255,0.08)';
-                  } else if (status === 'absent') {
-                    bgStyle = 'rgba(239,68,68,0.08)';
-                    borderStyle = '1px solid rgba(239,68,68,0.2)';
-                  }
+                const statusTone = rawStatus === 'attended'
+                  ? 'text-accent-forest font-semibold'
+                  : rawStatus === 'absent'
+                  ? 'px-2 py-0.5 rounded-full bg-caution text-ink font-semibold'
+                  : rawStatus === 'massbunk'
+                  ? 'text-text-primary font-medium'
+                  : 'text-text-muted';
 
-                  return (
-                    <div
-                      key={cls.id}
-                      style={{
-                        padding: isMobile ? '10px 12px' : '12px 16px',
-                        borderRadius: '10px',
-                        background: bgStyle,
-                        border: borderStyle,
-                        display: 'flex',
-                        flexDirection: isMobile ? 'column' : 'row',
-                        alignItems: isMobile ? 'flex-start' : 'center',
-                        justifyContent: isMobile ? 'flex-start' : 'space-between',
-                        gap: isMobile ? '8px' : '10px'
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          <strong style={{ color: '#ffffff', fontSize: isMobile ? '0.85rem' : '0.9rem', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cls.subject}</strong>
-                          {cls.isLab && (
-                            <span style={{ fontSize: '0.65rem', background: 'rgba(20, 20, 19, 0.06)', color: '#c4b5fd', border: '1px solid rgba(20, 20, 19, 0.06)', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>
-                              🧪 LAB
-                            </span>
-                          )}
-                          <span style={{
-                            fontSize: '0.65rem',
-                            background: isWeighted ? 'rgba(59,130,246,0.25)' : 'rgba(255,255,255,0.08)',
-                            color: isWeighted ? '#93c5fd' : 'var(--text-secondary)',
-                            border: isWeighted ? '1px solid rgba(59,130,246,0.4)' : '1px solid rgba(255,255,255,0.12)',
-                            padding: '1px 6px',
-                            borderRadius: '4px',
-                            fontWeight: 700
-                          }}>
-                            {cls.points || 1} {(cls.points || 1) === 1 ? 'Pt' : 'Pts'}
-                          </span>
-                        </div>
-                        <span style={{ fontSize: isMobile ? '0.7rem' : '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {cls.startTime} - {cls.endTime} ({cls.durationText || `${cls.duration || 60}m`}) · {cls.room}
-                        </span>
-                        {!rawStatus && (
-                          <span style={{ fontSize: isMobile ? '0.65rem' : '0.7rem', color: 'var(--text-muted)', display: 'block', fontWeight: 500, marginTop: 2 }}>
-                            {autoMarkAbsent && isSelectedPastDay
-                              ? '(Unmarked past class · Counted as absent in %)'
-                              : '(Unmarked · Attendance % remains unchanged)'}
+                return (
+                  <div
+                    key={cls.id}
+                    className={`attendance-class-row attendance-kind-${routineTone} p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[15px] font-semibold text-text-primary">{cls.subject}</span>
+                        <span className={`attendance-kind-label attendance-kind-label-${routineTone}`}>{cls.kind === 'habit' ? 'Habit' : cls.kind === 'occasional' ? 'Occasional' : cls.isLab ? 'Lab' : 'Theory'}</span>
+                        {isWeighted && (
+                          <span className="text-xs px-2 py-0.5 rounded-md border border-border-subtle bg-surface text-text-secondary font-mono-tabular">
+                            {cls.points} pts
                           </span>
                         )}
+                        <span className={`text-xs ${statusTone}`}>
+                          {rawStatus === 'absent' ? statusText : `• ${statusText}`}
+                        </span>
+                      </div>
+                      <p className="text-xs font-mono-tabular text-text-muted">
+                        {cls.startTime} – {cls.endTime} ({cls.durationText || `${cls.duration || 60}m`}) {cls.room ? `• ${cls.room}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markClassStatus(cls.id, 'attended');
+                          setOpenMoreStatusId(null);
+                        }}
+                        aria-pressed={rawStatus === 'attended'}
+                        className={`min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          rawStatus === 'attended'
+                            ? 'bg-accent-ink text-text-on-dark border border-accent-ink font-semibold'
+                            : 'border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
+                        }`}
+                      >
+                        <CheckCircle2 size={15} />
+                        <span>Present</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markClassStatus(cls.id, 'absent');
+                          setOpenMoreStatusId(null);
+                        }}
+                        aria-pressed={rawStatus === 'absent'}
+                        className={`min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                          rawStatus === 'absent'
+                            ? 'bg-caution text-ink border border-ink font-semibold'
+                            : 'border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
+                        }`}
+                      >
+                        <XCircle size={15} />
+                        <span>Absent</span>
+                      </button>
+
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setOpenMoreStatusId(moreOpen ? null : cls.id)}
+                          aria-expanded={moreOpen}
+                          className={`min-h-[44px] px-3.5 rounded-lg text-sm font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                            rawStatus === 'massbunk' || rawStatus === 'cancelled'
+                              ? 'bg-accent-ink text-text-on-dark border border-accent-ink font-semibold'
+                              : 'border border-border-subtle bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary'
+                          }`}
+                        >
+                          <span>
+                            {rawStatus === 'massbunk' ? 'Mass bunk' : rawStatus === 'cancelled' ? 'Cancelled' : 'Other'}
+                          </span>
+                        </button>
+
+                        {moreOpen && (
+                          <div className="absolute right-0 mt-1.5 w-44 rounded-xl border border-border-strong bg-surface p-1.5 z-20 space-y-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                markClassStatus(cls.id, 'massbunk');
+                                setOpenMoreStatusId(null);
+                              }}
+                              className="w-full min-h-[44px] px-3 rounded-lg text-sm text-left flex items-center gap-2 hover:bg-surface-hover text-text-primary cursor-pointer"
+                            >
+                              <Users size={14} />
+                              <span>Mass bunk</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                markClassStatus(cls.id, 'cancelled');
+                                setOpenMoreStatusId(null);
+                              }}
+                              className="w-full min-h-[44px] px-3 rounded-lg text-sm text-left flex items-center gap-2 hover:bg-surface-hover text-text-primary cursor-pointer"
+                            >
+                              <MinusCircle size={14} />
+                              <span>Cancelled</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Extra Classes Section */}
+          <section className="pt-2 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
+                <Zap size={16} className="text-text-muted" />
+                <span>Extra classes ({dayLog.extraClasses?.length || 0})</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowExtraClassForm((prev) => !prev)}
+                className="h-10 px-4 rounded-xl bg-surface-sunken hover:bg-surface-hover text-sm font-medium text-text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {showExtraClassForm ? <X size={15} /> : <Plus size={15} />}
+                <span>{showExtraClassForm ? 'Cancel' : 'Add'}</span>
+              </button>
+            </div>
+
+            {showExtraClassForm && (
+              <form
+                onSubmit={handleAddExtraClass}
+                className="p-5 rounded-xl border border-border-subtle bg-surface space-y-4 animate-fade-in"
+              >
+                <div className="text-sm font-semibold text-text-primary">
+                  One-time extra class for {selectedDate}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="extra-sub-select" className="block text-sm font-medium text-text-secondary mb-1.5">Subject</label>
+                    <select
+                      id="extra-sub-select"
+                      value={extraSubName}
+                      onChange={(e) => setExtraSubName(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none"
+                      required
+                    >
+                      <option value="">Choose subject...</option>
+                      {allRoutineSubjects.map((sub) => (
+                        <option key={sub} value={sub}>{sub}</option>
+                      ))}
+                      <option value="__custom__">+ Custom subject name</option>
+                    </select>
+                  </div>
+
+                  {extraSubName === '__custom__' && (
+                    <div>
+                      <label htmlFor="extra-custom-sub" className="block text-sm font-medium text-text-secondary mb-1.5">Custom subject name</label>
+                      <input
+                        id="extra-custom-sub"
+                        type="text"
+                        value={extraCustomSubName}
+                        onChange={(e) => setExtraCustomSubName(e.target.value)}
+                        placeholder="e.g. Quantum Physics Seminar"
+                        className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none"
+                        required
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label htmlFor="extra-start-time" className="block text-sm font-medium text-text-secondary mb-1.5">Start time</label>
+                    <input
+                      id="extra-start-time"
+                      type="time"
+                      value={extraStartTime24}
+                      onChange={(e) => setExtraStartTime24(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <span className="block text-sm font-medium text-text-secondary mb-1.5">Duration</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select aria-label="Duration hours" value={extraDurationHours} onChange={(e) => setExtraDurationHours(e.target.value)} className="h-11 px-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary">
+                        {[0, 1, 2, 3, 4].map(h => <option key={h} value={h}>{h}h</option>)}
+                      </select>
+                      <select aria-label="Duration minutes" value={extraDurationMins} onChange={(e) => setExtraDurationMins(e.target.value)} className="h-11 px-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary">
+                        <option value="0">0m</option>
+                        <option value="15">15m</option>
+                        <option value="30">30m</option>
+                        <option value="45">45m</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="extra-room-input" className="block text-sm font-medium text-text-secondary mb-1.5">Room / link</label>
+                    <input
+                      id="extra-room-input"
+                      type="text"
+                      value={extraRoom}
+                      onChange={(e) => setExtraRoom(e.target.value)}
+                      placeholder="Room 302"
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button type="button" onClick={() => setShowExtraClassForm(false)} className="px-4 h-10 rounded-xl text-sm font-medium text-text-secondary hover:bg-surface-hover cursor-pointer">
+                    Cancel
+                  </button>
+                  <button type="submit" className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer">
+                    Save extra class
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {(!dayLog.extraClasses || dayLog.extraClasses.length === 0) ? (
+              <p className="text-sm text-text-muted">
+                No extra classes logged for {selectedDate}.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {dayLog.extraClasses.map((extCls) => {
+                  const status = extCls.status;
+                  const extraMoreOpen = openMoreStatusId === `ext-${extCls.id}`;
+                  return (
+                    <div
+                      key={extCls.id}
+                      className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[15px] font-semibold text-text-primary">{extCls.subject}</span>
+                          <span className="text-xs px-2 py-0.5 rounded bg-surface-sunken text-text-secondary font-medium">
+                            Extra
+                          </span>
+                        </div>
+                        <span className="text-xs font-mono-tabular text-text-muted block">
+                          {extCls.startTime} – {extCls.endTime} ({extCls.durationText || `${extCls.duration || 60}m`}) {extCls.room ? `• ${extCls.room}` : ''}
+                        </span>
                       </div>
 
-                      <div style={{
-                        display: isMobile ? 'grid' : 'flex',
-                        gridTemplateColumns: isMobile ? 'repeat(4, minmax(0, 1fr))' : undefined,
-                        gap: isMobile ? '4px' : '6px',
-                        width: isMobile ? '100%' : 'auto',
-                        justifyContent: isMobile ? 'stretch' : 'flex-end',
-                        boxSizing: 'border-box'
-                      }}>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
-                          onClick={() => markClassStatus(cls.id, 'attended')}
-                          className={`btn ${rawStatus === 'attended' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                          style={{
-                            fontSize: isMobile ? '0.68rem' : '0.72rem',
-                            padding: isMobile ? '6px 2px' : '4px 8px',
-                            minWidth: 0,
-                            justifyContent: 'center',
-                            whiteSpace: 'nowrap',
-                            gap: '3px'
+                          type="button"
+                          onClick={() => {
+                            markExtraClassStatus(extCls.id, 'attended');
+                            setOpenMoreStatusId(null);
                           }}
+                          className={`min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            status === 'attended'
+                              ? 'bg-accent-ink text-text-on-dark border border-accent-ink font-semibold'
+                              : 'border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
+                          }`}
                         >
-                          <CheckCircle2 size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                          <span>{isMobile ? 'P' : 'Present'}</span>
+                          <CheckCircle2 size={15} />
+                          <span>Present</span>
                         </button>
                         <button
-                          onClick={() => markClassStatus(cls.id, 'absent')}
-                          className={`btn ${rawStatus === 'absent' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                          style={{
-                            fontSize: isMobile ? '0.68rem' : '0.72rem',
-                            padding: isMobile ? '6px 2px' : '4px 8px',
-                            color: rawStatus === 'absent' ? '#f87171' : undefined,
-                            minWidth: 0,
-                            justifyContent: 'center',
-                            whiteSpace: 'nowrap',
-                            gap: '3px'
+                          type="button"
+                          onClick={() => {
+                            markExtraClassStatus(extCls.id, 'absent');
+                            setOpenMoreStatusId(null);
                           }}
+                          className={`min-h-[44px] px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            status === 'absent'
+                              ? 'bg-caution text-ink border border-ink font-semibold'
+                              : 'border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
+                          }`}
                         >
-                          <XCircle size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                          <span>{isMobile ? 'A' : 'Absent'}</span>
+                          <XCircle size={15} />
+                          <span>Absent</span>
                         </button>
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => setOpenMoreStatusId(extraMoreOpen ? null : `ext-${extCls.id}`)}
+                            className={`min-h-[44px] px-3.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
+                              status === 'massbunk' || status === 'cancelled'
+                                ? 'bg-accent-ink text-text-on-dark border border-accent-ink font-semibold'
+                                : 'border border-border-subtle bg-surface hover:bg-surface-hover text-text-secondary'
+                            }`}
+                          >
+                            {status === 'massbunk' ? 'Mass bunk' : status === 'cancelled' ? 'Cancelled' : 'Other'}
+                          </button>
+                          {extraMoreOpen && (
+                            <div className="absolute right-0 mt-1.5 w-44 rounded-xl border border-border-strong bg-surface p-1.5 z-20 space-y-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  markExtraClassStatus(extCls.id, 'massbunk');
+                                  setOpenMoreStatusId(null);
+                                }}
+                                className="w-full min-h-[44px] px-3 rounded-lg text-sm text-left flex items-center gap-2 hover:bg-surface-hover text-text-primary cursor-pointer"
+                              >
+                                <Users size={14} />
+                                <span>Mass bunk</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  markExtraClassStatus(extCls.id, 'cancelled');
+                                  setOpenMoreStatusId(null);
+                                }}
+                                className="w-full min-h-[44px] px-3 rounded-lg text-sm text-left flex items-center gap-2 hover:bg-surface-hover text-text-primary cursor-pointer"
+                              >
+                                <MinusCircle size={14} />
+                                <span>Cancelled</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                         <button
-                          onClick={() => markClassStatus(cls.id, 'massbunk')}
-                          className={`btn ${rawStatus === 'massbunk' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                          style={{
-                            fontSize: isMobile ? '0.68rem' : '0.72rem',
-                            padding: isMobile ? '6px 2px' : '4px 8px',
-                            color: rawStatus === 'massbunk' ? '#f59e0b' : undefined,
-                            minWidth: 0,
-                            justifyContent: 'center',
-                            whiteSpace: 'nowrap',
-                            gap: '3px'
-                          }}
+                          type="button"
+                          onClick={() => setPendingDeleteExtra(extCls)}
+                          aria-label={`Delete ${extCls.subject}`}
+                          className="w-11 h-11 rounded-lg flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-hover cursor-pointer transition-colors"
                         >
-                          <Users size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                          <span>{isMobile ? 'MB' : 'Mass Bunk'}</span>
-                        </button>
-                        <button
-                          onClick={() => markClassStatus(cls.id, 'cancelled')}
-                          className={`btn ${rawStatus === 'cancelled' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                          style={{
-                            fontSize: isMobile ? '0.68rem' : '0.72rem',
-                            padding: isMobile ? '6px 2px' : '4px 8px',
-                            minWidth: 0,
-                            justifyContent: 'center',
-                            whiteSpace: 'nowrap',
-                            gap: '3px'
-                          }}
-                        >
-                          <MinusCircle size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                          <span>{isMobile ? 'X' : 'Cancelled'}</span>
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </div>
@@ -1557,451 +1822,132 @@ export default function AttendanceTracker() {
                 })}
               </div>
             )}
-
-            {/* Extra Classes Section for selectedDate */}
-            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                <h4 style={{ fontSize: isMobile ? '0.88rem' : '0.95rem', color: '#ffffff', margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Zap size={isMobile ? 14 : 16} color="#f59e0b" /> One-Time Extra Classes ({dayLog.extraClasses?.length || 0})
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => setShowExtraClassForm((prev) => !prev)}
-                  className="btn btn-secondary btn-sm"
-                  style={{ fontSize: isMobile ? '0.7rem' : '0.75rem', padding: '4px 10px', gap: '4px', borderColor: 'rgba(245,158,11,0.4)', color: '#fcd34d' }}
-                >
-                  {showExtraClassForm ? <X size={12} /> : <Plus size={12} />}
-                  {showExtraClassForm ? 'Cancel' : 'Add Extra Class'}
-                </button>
-              </div>
-
-              {/* Inline Form to Add Extra Class */}
-              {showExtraClassForm && (
-                <form
-                  onSubmit={handleAddExtraClass}
-                  style={{
-                    padding: isMobile ? '12px' : '16px',
-                    borderRadius: '12px',
-                    background: 'rgba(245,158,11,0.06)',
-                    border: '1px solid rgba(245,158,11,0.25)',
-                    marginBottom: '14px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '12px'
-                  }}
-                  className="animate-fade-in"
-                >
-                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#fcd34d' }}>
-                    ⚡ Log One-Time Extra Class for {selectedDate}
-                  </span>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '10px' }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.72rem' }}>Select Subject</label>
-                      <select
-                        value={extraSubName}
-                        onChange={(e) => setExtraSubName(e.target.value)}
-                        className="form-input"
-                        style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                        required
-                      >
-                        <option value="">Choose Subject...</option>
-                        {allRoutineSubjects.map((sub) => (
-                          <option key={sub} value={sub}>{sub}</option>
-                        ))}
-                        <option value="__custom__">+ Add Custom Subject Name</option>
-                      </select>
-                    </div>
-
-                    {extraSubName === '__custom__' && (
-                      <div className="form-group" style={{ marginBottom: 0 }}>
-                        <label className="form-label" style={{ fontSize: '0.72rem' }}>Custom Subject Name</label>
-                        <input
-                          type="text"
-                          value={extraCustomSubName}
-                          onChange={(e) => setExtraCustomSubName(e.target.value)}
-                          placeholder="e.g. Quantum Physics Seminar"
-                          className="form-input"
-                          style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                          required
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 1fr', gap: '10px' }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.72rem' }}>Start Time</label>
-                      <input
-                        type="time"
-                        value={extraStartTime24}
-                        onChange={(e) => setExtraStartTime24(e.target.value)}
-                        className="form-input"
-                        style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" style={{ fontSize: '0.72rem' }}>Duration</label>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <select value={extraDurationHours} onChange={(e) => setExtraDurationHours(e.target.value)} className="form-input" style={{ padding: '6px 4px', fontSize: '0.78rem' }}>
-                          {[0, 1, 2, 3, 4].map(h => <option key={h} value={h}>{h}h</option>)}
-                        </select>
-                        <select value={extraDurationMins} onChange={(e) => setExtraDurationMins(e.target.value)} className="form-input" style={{ padding: '6px 4px', fontSize: '0.78rem' }}>
-                          <option value="0">0m</option>
-                          <option value="15">15m</option>
-                          <option value="30">30m</option>
-                          <option value="45">45m</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0, gridColumn: isMobile ? 'span 2' : 'span 1' }}>
-                      <label className="form-label" style={{ fontSize: '0.72rem' }}>Platform / Room</label>
-                      <input
-                        type="text"
-                        value={extraRoom}
-                        onChange={(e) => setExtraRoom(e.target.value)}
-                        placeholder="Google Meet / Room 302"
-                        className="form-input"
-                        style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
-                    <button type="button" onClick={() => setShowExtraClassForm(false)} className="btn btn-secondary btn-sm" style={{ padding: '6px 12px', fontSize: '0.75rem' }}>
-                      Cancel
-                    </button>
-                    <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '6px 14px', fontSize: '0.75rem' }}>
-                      Save Extra Class
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Extra Classes Render List */}
-              {(!dayLog.extraClasses || dayLog.extraClasses.length === 0) ? (
-                <p style={{ fontSize: isMobile ? '0.72rem' : '0.78rem', color: 'var(--text-muted)', fontStyle: 'italic', margin: 0 }}>
-                  No extra classes logged for {selectedDate}. Click "+ Add Extra Class" above if your teacher conducted an online or extra lecture.
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {dayLog.extraClasses.map((extCls) => {
-                    const status = extCls.status;
-                    return (
-                      <div
-                        key={extCls.id}
-                        style={{
-                          padding: isMobile ? '10px 12px' : '12px 16px',
-                          borderRadius: '10px',
-                          background: status === 'attended' ? 'rgba(16,185,129,0.08)' : status === 'massbunk' ? 'rgba(245,158,11,0.08)' : status === 'cancelled' ? 'rgba(255,255,255,0.03)' : status === 'absent' ? 'rgba(239,68,68,0.08)' : 'rgba(245,158,11,0.03)',
-                          border: status === 'attended' ? '1px solid rgba(16,185,129,0.3)' : status === 'massbunk' ? '1px solid rgba(245,158,11,0.3)' : status === 'cancelled' ? '1px solid rgba(255,255,255,0.08)' : status === 'absent' ? '1px solid rgba(239,68,68,0.3)' : '1px solid rgba(245,158,11,0.2)',
-                          display: 'flex',
-                          flexDirection: isMobile ? 'column' : 'row',
-                          alignItems: isMobile ? 'flex-start' : 'center',
-                          justifyContent: isMobile ? 'flex-start' : 'space-between',
-                          gap: isMobile ? '8px' : '10px'
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <strong style={{ color: '#ffffff', fontSize: isMobile ? '0.85rem' : '0.9rem' }}>{extCls.subject}</strong>
-                            <span className="badge" style={{ fontSize: '0.6rem', background: 'rgba(245,158,11,0.2)', color: '#fcd34d', border: '1px solid rgba(245,158,11,0.4)' }}>
-                              ⚡ Extra Class
-                            </span>
-                          </div>
-                          <span style={{ fontSize: isMobile ? '0.7rem' : '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '2px' }}>
-                            {extCls.startTime} - {extCls.endTime} ({extCls.durationText || `${extCls.duration || 60}m`}) · {extCls.room}
-                          </span>
-                        </div>
-
-                        <div style={{
-                          display: isMobile ? 'grid' : 'flex',
-                          gridTemplateColumns: isMobile ? 'repeat(4, minmax(0, 1fr)) auto' : undefined,
-                          gap: isMobile ? '4px' : '6px',
-                          width: isMobile ? '100%' : 'auto',
-                          justifyContent: isMobile ? 'stretch' : 'flex-end',
-                          alignItems: 'center',
-                          boxSizing: 'border-box'
-                        }}>
-                          <button
-                            onClick={() => markExtraClassStatus(extCls.id, 'attended')}
-                            className={`btn ${status === 'attended' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                            style={{
-                              fontSize: isMobile ? '0.68rem' : '0.72rem',
-                              padding: isMobile ? '6px 2px' : '4px 8px',
-                              minWidth: 0,
-                              justifyContent: 'center',
-                              whiteSpace: 'nowrap',
-                              gap: '3px'
-                            }}
-                          >
-                            <CheckCircle2 size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                            <span>{isMobile ? 'P' : 'Present'}</span>
-                          </button>
-                          <button
-                            onClick={() => markExtraClassStatus(extCls.id, 'absent')}
-                            className={`btn ${status === 'absent' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                            style={{
-                              fontSize: isMobile ? '0.68rem' : '0.72rem',
-                              padding: isMobile ? '6px 2px' : '4px 8px',
-                              color: status === 'absent' ? '#f87171' : undefined,
-                              minWidth: 0,
-                              justifyContent: 'center',
-                              whiteSpace: 'nowrap',
-                              gap: '3px'
-                            }}
-                          >
-                            <XCircle size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                            <span>{isMobile ? 'A' : 'Absent'}</span>
-                          </button>
-                          <button
-                            onClick={() => markExtraClassStatus(extCls.id, 'massbunk')}
-                            className={`btn ${status === 'massbunk' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                            style={{
-                              fontSize: isMobile ? '0.68rem' : '0.72rem',
-                              padding: isMobile ? '6px 2px' : '4px 8px',
-                              color: status === 'massbunk' ? '#f59e0b' : undefined,
-                              minWidth: 0,
-                              justifyContent: 'center',
-                              whiteSpace: 'nowrap',
-                              gap: '3px'
-                            }}
-                          >
-                            <Users size={11} style={{ flexShrink: 0 }} />
-                            <span>{isMobile ? 'MB' : 'Mass Bunk'}</span>
-                          </button>
-                          <button
-                            onClick={() => markExtraClassStatus(extCls.id, 'cancelled')}
-                            className={`btn ${status === 'cancelled' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                            style={{
-                              fontSize: isMobile ? '0.68rem' : '0.72rem',
-                              padding: isMobile ? '6px 2px' : '4px 8px',
-                              minWidth: 0,
-                              justifyContent: 'center',
-                              whiteSpace: 'nowrap',
-                              gap: '3px'
-                            }}
-                          >
-                            <MinusCircle size={isMobile ? 11 : 13} style={{ flexShrink: 0 }} />
-                            <span>{isMobile ? 'X' : 'Cancelled'}</span>
-                          </button>
-                          <button
-                            onClick={() => handleDeleteExtraClass(extCls.id)}
-                            style={{ background: 'none', border: 'none', color: 'rgba(239,68,68,0.7)', cursor: 'pointer', padding: '4px', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
-                            title="Delete Extra Class"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* TAB 2: WEEKLY TIMETABLE SETUP */}
+      {/* TAB 2: WEEKLY TIMETABLE (SINGLE SHARED FRAME, QUIET EMPTY DAYS) */}
       {activeTab === 'routine' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '16px' : '20px', textAlign: 'left' }}>
-          {/* Header Action Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', background: 'var(--bg-surface)', padding: '12px 16px', borderRadius: '16px', border: '1px solid var(--border-subtle)' }}>
+        <div className="space-y-8 text-left">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h3 style={{ fontSize: isMobile ? '1rem' : '1.15rem', margin: 0, color: '#ffffff', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CalendarCheck size={20} color="var(--primary)" /> Weekly Timetable Routine
-              </h3>
-              <span style={{ fontSize: isMobile ? '0.75rem' : '0.82rem', color: 'var(--text-secondary)', display: 'block', marginTop: '2px' }}>
-                Review schedule, share unique Routine ID, or load classmate's routine.
-              </span>
+              <h1 className="text-[30px] sm:text-[36px] font-semibold text-text-primary tracking-[-0.03em] leading-[1.12]">
+                Schedules
+              </h1>
+              <p className="text-sm text-text-secondary mt-1 max-w-[60ch]">
+                Plan classes, habits, and occasional work in one weekly view.
+              </p>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleOpenShareModal}
                 disabled={shareLoading}
-                className="btn btn-secondary"
-                style={{ padding: isMobile ? '7px 12px' : '8px 16px', fontSize: isMobile ? '0.78rem' : '0.84rem', gap: '6px' }}
-                title="Share your routine ID with classmates"
+                className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-sm font-medium text-text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <Share2 size={15} color="var(--primary)" />
-                {shareLoading ? 'Generating...' : 'Share Routine ID'}
+                <Share2 size={15} />
+                <span>{shareLoading ? 'Generating...' : 'Share'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => { setImportError(''); setImportCodeInput(''); setShowImportModal(true); }}
-                className="btn btn-secondary"
-                style={{ padding: isMobile ? '7px 12px' : '8px 16px', fontSize: isMobile ? '0.78rem' : '0.84rem', gap: '6px' }}
-                title="Import a routine shared by a friend"
+                className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-sm font-medium text-text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <Download size={15} color="#10b981" />
-                Import Routine
+                <Download size={15} />
+                <span>Import</span>
               </button>
 
               {isAdmin && (
                 <button
                   type="button"
                   onClick={() => { setAdminJsonError(''); setAdminGeneratedCode(''); setShowAdminJsonModal(true); }}
-                  className="btn btn-secondary"
-                  style={{
-                    padding: isMobile ? '7px 12px' : '8px 16px',
-                    fontSize: isMobile ? '0.78rem' : '0.84rem',
-                    gap: '6px',
-                    borderColor: 'rgba(20, 20, 19, 0.06)',
-                    background: 'rgba(20, 20, 19, 0.06)',
-                    color: '#c4b5fd'
-                  }}
-                  title="Admin AI / JSON Routine Importer"
+                  className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-sm font-medium text-text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Code size={15} color="#c4b5fd" />
-                  Admin JSON Importer
+                  <Code size={15} />
+                  <span>JSON import</span>
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => setShowAddClassForm(prev => !prev)}
-                className="btn btn-primary"
-                style={{ padding: isMobile ? '8px 14px' : '9px 18px', fontSize: isMobile ? '0.8rem' : '0.86rem', gap: '6px' }}
+                onClick={() => { setEditingRoutineItem(null); setShowAddClassForm(prev => !prev); }}
+                className="min-h-[44px] px-5 rounded-full bg-accent-ink text-text-on-dark text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer transition-opacity"
               >
-                {showAddClassForm ? <X size={16} /> : <Plus size={16} />}
-                {showAddClassForm ? 'Hide Form' : 'Add Class'}
+                {showAddClassForm ? <X size={15} /> : <Plus size={15} />}
+                <span>{showAddClassForm ? 'Close' : 'Add'}</span>
               </button>
             </div>
           </div>
 
           {routineToast && (
-            <div style={{ padding: '10px 16px', borderRadius: '10px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 8 }} className="animate-fade-in">
-              <CheckCircle2 size={16} /> {routineToast}
+            <div role="status" className="px-4 py-3 rounded-xl bg-surface-sunken text-sm text-text-primary flex items-center gap-2 animate-fade-in">
+              <CheckCircle2 size={16} className="text-accent-forest" />
+              <span>{routineToast}</span>
             </div>
           )}
 
-          {/* FIRST SECTION: Current Routine View (Sorted Chronologically) */}
-          <div className="glass-panel" style={{ padding: isMobile ? '14px' : '20px', width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-              <h3 style={{ fontSize: isMobile ? '0.95rem' : '1.1rem', margin: 0, color: '#ffffff', fontWeight: 700 }}>
-                Weekly Timetable Schedule
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddClassForm(true)}
-                className="btn btn-secondary"
-                style={{ padding: '6px 12px', fontSize: '0.78rem', gap: '4px' }}
-              >
-                <Plus size={14} /> Add Class
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 w-full max-w-full">
-              {DAYS_OF_WEEK.map((d) => {
-                const dayClasses = sortClassesByTime(routine[d] || []);
-                return (
-                  <div key={d} className="w-full max-w-full min-w-0 box-border rounded-xl bg-surface border border-border-subtle p-3 sm:p-3.5">
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <strong style={{ color: 'var(--primary)', fontSize: isMobile ? '0.82rem' : '0.88rem' }}>{d}</strong>
-                      <span style={{ fontSize: '0.72rem', color: dayClasses.length > 0 ? '#10b981' : 'var(--text-muted)', fontWeight: 600 }}>
-                        {dayClasses.length} {dayClasses.length === 1 ? 'class' : 'classes'}
-                      </span>
-                    </div>
-
-                    {dayClasses.length === 0 ? (
-                      <span style={{ fontSize: isMobile ? '0.72rem' : '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: 4 }}>No classes scheduled</span>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: 6, width: '100%' }}>
-                        {dayClasses.map((c) => (
-                          <div key={c.id} className="w-full max-w-full min-w-0 flex items-center justify-between gap-2 p-2 rounded-lg bg-surface-sunken border border-border-subtle/40">
-                            <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                              <span style={{ fontWeight: 600, color: '#ffffff', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: isMobile ? '0.78rem' : '0.82rem' }}>{c.subject}</span>
-                              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.startTime} - {c.endTime} {c.room ? `· ${c.room}` : ''}</span>
-                            </div>
-                            <button onClick={() => handleDeleteRoutineClass(d, c.id)} title="Delete class" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#f87171', cursor: 'pointer', padding: '5px', borderRadius: '6px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* INLINE EXPANDABLE: Add Class Form (No Pop-up Blur) */}
+          {/* INLINE EXPANDABLE ADD CLASS FORM */}
           {showAddClassForm && (
-            <div
-              className="glass-panel animate-fade-in"
-              style={{
-                maxWidth: '680px',
-                width: '100%',
-                padding: isMobile ? '18px' : '24px',
-                borderRadius: '16px',
-                border: '1px solid var(--border-strong)',
-                background: 'var(--bg-surface)',
-                textAlign: 'left',
-                margin: '0 auto 16px auto',
-                boxSizing: 'border-box'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                <h3 style={{ fontSize: isMobile ? '0.95rem' : '1.1rem', margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Plus size={isMobile ? 16 : 18} color="var(--primary)" /> Add Class to Weekly Routine
-                </h3>
+            <div className="rounded-2xl bg-surface shadow-md p-5 sm:p-6 space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-text-primary">{editingRoutineItem ? 'Edit scheduled work' : 'Add work to your schedule'}</h2>
                 <button
                   type="button"
                   onClick={() => setShowAddClassForm(false)}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                  aria-label="Close add class form"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
                 >
-                  <X size={18} />
+                  <X size={16} />
                 </button>
               </div>
-              <form onSubmit={handleAddRoutineClass} style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '10px' : '14px' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: isMobile ? '10px' : '14px' }}>
+              <form onSubmit={handleAddRoutineClass} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="form-label" style={{ fontSize: isMobile ? '0.7rem' : '0.78rem' }}>Day of Week</label>
-                    <select className="form-input" value={editingDay} onChange={(e) => setEditingDay(e.target.value)} style={{ fontSize: isMobile ? '0.8rem' : undefined }}>
-                      {DAYS_OF_WEEK.map((d) => (
-                        <option key={d} value={d}>{d}</option>
-                      ))}
-                    </select>
+                    <label className="block text-sm font-medium text-text-secondary mb-1.5">Schedule type</label>
+                    <div className="flex flex-wrap gap-2">{[['theory','Theory'],['lab','Lab'],['habit','Habit'],['occasional','Occasional']].map(([key,label]) => <button key={key} type="button" onClick={() => setRoutineKind(key)} className={`min-h-10 px-3.5 rounded-full text-sm font-semibold ${routineKind === key ? 'bg-accent-plum text-white' : 'bg-surface-sunken text-text-secondary'}`}>{label}</button>)}</div>
                   </div>
 
                   <div>
-                    <label className="form-label" style={{ fontSize: isMobile ? '0.7rem' : '0.78rem' }}>Subject Name</label>
+                    <label htmlFor="routine-sub-input" className="block text-sm font-medium text-text-secondary mb-1.5">Name</label>
                     <input
+                      id="routine-sub-input"
                       type="text"
-                      className="form-input"
-                      placeholder="e.g. Data Structures & Algorithms"
+                      placeholder="e.g. Read, lab, or study group"
                       value={newSubName}
                       onChange={(e) => setNewSubName(e.target.value)}
                       required
-                      style={{ fontSize: isMobile ? '0.8rem' : undefined }}
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap: isMobile ? '10px' : '14px' }}>
+                <div>
+                  <div className="flex items-center justify-between gap-3 mb-2">
+                    <label className="block text-sm font-medium text-text-secondary">Days</label>
+                    <div className="flex gap-2"><button type="button" disabled={Boolean(editingRoutineItem)} onClick={() => setSelectedRoutineDays(DAYS_OF_WEEK)} className="text-xs font-semibold text-accent-blue disabled:opacity-40">Every day</button><button type="button" disabled={Boolean(editingRoutineItem)} onClick={() => setSelectedRoutineDays(['Saturday','Sunday'])} className="text-xs font-semibold text-accent-blue disabled:opacity-40">Weekend</button></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">{DAYS_OF_WEEK.map((day) => { const active = selectedRoutineDays.includes(day); return <button key={day} type="button" disabled={Boolean(editingRoutineItem)} aria-pressed={active} onClick={() => setSelectedRoutineDays((prev) => active ? prev.filter((item) => item !== day) : [...prev, day])} className={`size-10 rounded-full text-xs font-bold disabled:cursor-default ${active ? 'bg-accent-plum-bg text-accent-ink' : 'bg-surface-sunken text-text-secondary'}`}>{day.slice(0,2)}</button>; })}</div>
+                  {selectedRoutineDays.length === 0 && <p className="mt-2 text-xs font-medium text-accent-danger">Choose at least one day.</p>}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="form-label" style={{ fontSize: isMobile ? '0.7rem' : '0.78rem' }}>Start Time</label>
+                    <label htmlFor="routine-start-time" className="block text-sm font-medium text-text-secondary mb-1.5">Start time</label>
                     <input
+                      id="routine-start-time"
                       type="time"
-                      className="form-input"
                       value={newStartTime24}
                       onChange={(e) => setNewStartTime24(e.target.value)}
                       required
-                      style={{ fontSize: isMobile ? '0.8rem' : undefined }}
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="form-label" style={{ fontSize: isMobile ? '0.7rem' : '0.78rem' }}>Duration (Hours)</label>
-                    <select className="form-input" value={durationHours} onChange={(e) => setDurationHours(e.target.value)} style={{ fontSize: isMobile ? '0.8rem' : undefined }}>
+                    <label htmlFor="routine-hours" className="block text-sm font-medium text-text-secondary mb-1.5">Hours</label>
+                    <select id="routine-hours" className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary" value={durationHours} onChange={(e) => setDurationHours(e.target.value)}>
                       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((h) => (
                         <option key={h} value={h}>{h} {h === 1 ? 'Hour' : 'Hours'}</option>
                       ))}
@@ -2009,8 +1955,8 @@ export default function AttendanceTracker() {
                   </div>
 
                   <div>
-                    <label className="form-label" style={{ fontSize: isMobile ? '0.7rem' : '0.78rem' }}>Duration (Minutes)</label>
-                    <select className="form-input" value={durationMins} onChange={(e) => setDurationMins(e.target.value)} style={{ fontSize: isMobile ? '0.8rem' : undefined }}>
+                    <label htmlFor="routine-mins" className="block text-sm font-medium text-text-secondary mb-1.5">Minutes</label>
+                    <select id="routine-mins" className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary" value={durationMins} onChange={(e) => setDurationMins(e.target.value)}>
                       {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
                         <option key={m} value={m}>{m} Mins</option>
                       ))}
@@ -2018,828 +1964,786 @@ export default function AttendanceTracker() {
                   </div>
                 </div>
 
-                <div style={{ fontSize: isMobile ? '0.7rem' : '0.78rem', color: 'var(--primary)', fontWeight: 600, background: 'rgba(20, 20, 19, 0.06)', padding: '8px 12px', borderRadius: '10px', border: '1px solid rgba(20, 20, 19, 0.06)', wordBreak: 'break-word' }}>
-                  ⏰ Calculated Class Time: {format12HourTime(newStartTime24)} → {calculateEndTimeFromHM(newStartTime24, durationHours, durationMins)} ({formatDurationText(durationHours, durationMins)})
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                  <div>
+                    <label htmlFor="routine-room-input" className="block text-sm font-medium text-text-secondary mb-1.5">Room / Venue (optional)</label>
+                    <input id="routine-room-input" type="text" placeholder="e.g. Lab 3, Room 102" value={newRoom} onChange={(e) => setNewRoom(e.target.value)} className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none" />
+                  </div>
+                  <div className="text-sm font-mono-tabular text-text-secondary py-2.5">
+                    Time slot: {format12HourTime(newStartTime24)} – {calculateEndTimeFromHM(newStartTime24, durationHours, durationMins)} ({formatDurationText(durationHours, durationMins)})
+                  </div>
                 </div>
 
                 <div>
-                  <label className="form-label" style={{ fontSize: isMobile ? '0.7rem' : '0.78rem' }}>Room / Venue (Optional)</label>
-                  <input type="text" className="form-input" placeholder="e.g. Lab 3, Room 102" value={newRoom} onChange={(e) => setNewRoom(e.target.value)} style={{ fontSize: isMobile ? '0.8rem' : undefined }} />
+                  <label htmlFor="routine-link-input" className="block text-sm font-medium text-text-secondary mb-1.5">Link or reference (optional)</label>
+                  <input id="routine-link-input" type="url" placeholder="https://…" value={routineLink} onChange={(e) => setRoutineLink(e.target.value)} className="w-full h-11 px-3.5 rounded-xl border border-border-subtle bg-surface text-sm text-text-primary focus:border-border-strong focus:outline-none" />
                 </div>
 
-                <div style={{ display: 'flex', gap: '10px', marginTop: 4 }}>
-                  <button type="submit" className="btn btn-primary" style={{ flex: 1, padding: isMobile ? '10px' : '12px', fontSize: isMobile ? '0.82rem' : '0.9rem' }}>
-                    Save Class to Timetable
-                  </button>
-                  <button type="button" onClick={() => setShowAddClassForm(false)} className="btn btn-secondary" style={{ padding: isMobile ? '10px 14px' : '12px 18px', fontSize: isMobile ? '0.82rem' : '0.9rem' }}>
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button type="button" onClick={() => setShowAddClassForm(false)} className="px-4 h-10 rounded-xl text-sm font-medium text-text-secondary hover:bg-surface-hover cursor-pointer">
                     Cancel
+                  </button>
+                  <button type="submit" disabled={!selectedRoutineDays.length} className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 disabled:opacity-50 cursor-pointer">
+                    {editingRoutineItem ? 'Save changes' : 'Save to timetable'}
                   </button>
                 </div>
               </form>
             </div>
           )}
 
+          {/* SINGLE SHARED WEEKLY TIMETABLE FRAME (QUIET EMPTY DAYS) */}
+          <div className="space-y-3">
+            {DAYS_OF_WEEK.map((d) => {
+              const dayClasses = sortClassesByTime(routine[d] || []);
+              const isEmpty = dayClasses.length === 0;
+              return (
+                <div key={d} className={`py-2 grid grid-cols-1 md:grid-cols-12 gap-3 ${isEmpty ? 'opacity-70' : ''}`}>
+                  <div className="md:col-span-3 flex items-baseline md:flex-col justify-between md:justify-start gap-1">
+                    <span className="text-[15px] font-semibold text-text-primary">{d}</span>
+                    <span className="text-xs font-mono-tabular text-text-muted">
+                      {isEmpty ? 'No classes' : `${dayClasses.length} ${dayClasses.length === 1 ? 'class' : 'classes'}`}
+                    </span>
+                  </div>
+
+                  <div className="md:col-span-9">
+                    {isEmpty ? (
+                      <span className="text-sm text-text-muted">Free day</span>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {dayClasses.map((c) => (
+                          <div key={c.id} className={`attendance-kind-${c.kind === 'habit' ? 'habit' : c.kind === 'occasional' ? 'occasional' : c.isLab ? 'lab' : 'theory'} px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 min-w-0 transition-transform hover:-translate-y-0.5`}>
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-text-primary">{c.subject}</div>
+                              <span className={`attendance-kind-label attendance-kind-label-${c.kind === 'habit' ? 'habit' : c.kind === 'occasional' ? 'occasional' : c.isLab ? 'lab' : 'theory'}`}>{c.kind === 'habit' ? 'Habit' : c.kind === 'occasional' ? 'Occasional' : c.isLab ? 'Lab' : 'Theory'}</span>
+                              <div className="text-xs font-mono-tabular text-text-secondary mt-0.5">
+                                {c.startTime} – {c.endTime}{c.room ? ` • ${c.room}` : ''}
+                              </div>
+                              {c.attachmentUrl && <a href={c.attachmentUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-accent-blue">Open reference</a>}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button type="button" onClick={() => handleEditRoutineItem(d, c)} aria-label={`Edit ${c.subject} on ${d}`} className="w-10 h-10 rounded-full flex items-center justify-center text-text-secondary hover:text-accent-ink hover:bg-white/70 cursor-pointer transition-colors"><Pencil size={15} /></button>
+                              <button type="button" onClick={() => setPendingDeleteRoutine({ day: d, id: c.id, subject: c.subject })} aria-label={`Delete ${c.subject} on ${d}`} className="w-10 h-10 rounded-full flex items-center justify-center text-accent-danger hover:bg-accent-danger-bg shrink-0 cursor-pointer transition-colors"><Trash2 size={15} /></button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* TAB 3: SUBJECT ANALYTICS & ARCHIVES */}
+      {/* TAB 3: ATTENDANCE ANALYTICS (PROGRESSIVE DISCLOSURE, NO CARD WALLS) */}
       {activeTab === 'analytics' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '16px' : '20px', textAlign: 'left' }}>
-          {/* OVERALL ANALYTICS DASHBOARD */}
-          <div className="glass-panel" style={{ padding: isMobile ? '16px' : '22px', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.1)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-              <h3 style={{ fontSize: isMobile ? '1rem' : '1.15rem', margin: 0, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-                <TrendingUp size={isMobile ? 18 : 20} color="var(--primary)" /> Attendance Analytics & Time Log
-              </h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--bg-surface)', padding: '4px 10px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                <Clock size={14} color="#a78bfa" />
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Class Length:</span>
+        <div className="space-y-8 text-left">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <h1 className="text-[30px] sm:text-[36px] font-semibold text-text-primary tracking-[-0.03em] leading-[1.12]">
+                Attendance analytics
+              </h1>
+              <p className="text-sm text-text-secondary mt-1 max-w-[60ch]">
+                Current standing against your 75% target and subject-by-subject class margins.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-navy p-5 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-white/75">
+                  Semester attendance · 75% target
+                </span>
+                {overallStats.totConductedCount > 0 && (
+                  <StatusLabel className="border-0" tone={overallStats.pct < 75 ? 'caution' : 'neutral'}>
+                    {overallStats.pct < 75 ? 'Below target' : 'On target'}
+                  </StatusLabel>
+                )}
+              </div>
+
+              {overallStats.totConductedCount > 0 ? (
+                <>
+                  <div className="text-[42px] sm:text-[54px] font-semibold font-mono-tabular tracking-[-0.04em] leading-none text-white">
+                    {overallStats.pct}%
+                  </div>
+                  <p className="text-sm text-white/75">
+                    {overallStats.totAttendedCount} of {overallStats.totConductedCount} sessions attended
+                  </p>
+                </>
+              ) : (
+                <p className="text-base font-medium text-white pt-1">
+                  Log a class to see attendance here.
+                </p>
+              )}
+            </div>
+            <div className="w-full sm:w-[min(320px,40%)]">
+              <div className="flex items-center justify-between text-xs font-semibold text-white/75 mb-2">
+                <span>Attendance against target</span>
+                <span>{overallStats.totConductedCount ? `${overallStats.pct}%` : 'No sessions'}</span>
+              </div>
+              <div className="h-3 rounded-full bg-white/20 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${overallStats.pct < 75 && overallStats.totConductedCount ? 'bg-caution' : 'bg-white'}`}
+                  style={{ width: `${overallStats.totConductedCount ? Math.min(100, overallStats.pct) : 0}%` }}
+                />
+              </div>
+              <div className="flex justify-between mt-2 text-xs text-white/70"><span>0%</span><span>75% target</span><span>100%</span></div>
+            </div>
+          </div>
+
+          <section aria-label="Attendance breakdown" className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <article className="rounded-xl bg-accent-blue-bg p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.07em] text-accent-blue">Theory attendance</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{overallStats.theoryPct === null ? '—' : `${overallStats.theoryPct}%`}</p>
+                <p className="text-sm text-text-secondary">{overallStats.theoryAttendedCount} of {overallStats.theoryConductedCount} sessions</p>
+              </article>
+              <article className="rounded-xl bg-accent-forest-bg p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.07em] text-accent-forest">Lab attendance</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{overallStats.labPct === null ? '—' : `${overallStats.labPct}%`}</p>
+                <p className="text-sm text-text-secondary">{overallStats.labAttendedCount} of {overallStats.labConductedCount} sessions</p>
+              </article>
+              <article className="rounded-xl bg-caution p-4 sm:p-5 text-ink">
+                <p className="text-xs font-semibold uppercase tracking-[0.07em]">Time in class</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight font-mono-tabular">{overallStats.hoursStudiedText}</p>
+                <p className="text-sm opacity-80">From attended class points</p>
+              </article>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+              {[
+                { label: 'Conducted sessions', value: overallStats.totConductedCount, tone: 'bg-surface text-text-primary' },
+                { label: 'Attended sessions', value: overallStats.totAttendedCount, tone: 'bg-accent-forest-bg text-accent-forest' },
+                { label: 'Absent', value: overallStats.totAbsentCount, tone: 'bg-accent-danger-bg text-accent-danger' },
+                { label: 'Mass bunks', value: overallStats.totMassBunkCount, tone: 'bg-caution text-ink' },
+                { label: 'Cancelled', value: overallStats.totCancelledCount, tone: 'bg-accent-blue-bg text-accent-blue' },
+                { label: 'No-bunk score', value: overallStats.totConductedCount ? `${overallStats.pctWithoutMassBunks}%` : '—', tone: 'bg-navy text-white' },
+                { label: 'Points attended', value: `${overallStats.totAttendedPoints} / ${overallStats.totConductedPoints}`, tone: 'bg-surface text-text-primary' },
+              ].map((metric) => (
+                <article key={metric.label} className={`min-h-[100px] rounded-xl p-4 flex flex-col justify-between ${metric.tone}`}>
+                  <p className="text-xs font-semibold leading-snug opacity-80">{metric.label}</p>
+                  <p className="mt-2 text-2xl font-semibold tracking-tight font-mono-tabular">{metric.value}</p>
+                </article>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFullBreakdown((prev) => !prev)}
+              aria-expanded={showFullBreakdown}
+              className="min-h-11 px-1 text-sm font-semibold text-accent-ink underline underline-offset-4"
+            >
+              {showFullBreakdown ? 'Hide calculation settings' : 'Calculation settings and subject counts'}
+            </button>
+            {showFullBreakdown && (
+              <label className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
+                <span>Class length used for time estimate:</span>
                 <select
                   value={classDurationMins}
                   onChange={(e) => setClassDurationMins(parseInt(e.target.value, 10) || 55)}
-                  style={{ background: '#11121c', color: '#60a5fa', border: '1px solid rgba(59,130,246,0.4)', borderRadius: '6px', fontSize: '0.72rem', padding: '2px 6px', fontWeight: 700, outline: 'none', cursor: 'pointer' }}
+                  className="h-11 px-3 rounded-lg border border-border-subtle bg-surface text-sm font-medium text-text-primary cursor-pointer"
                 >
                   {[30, 45, 50, 55, 60, 75, 90, 120].map((m) => (
-                    <option key={m} value={m}>{m} Mins / Pt</option>
+                    <option key={m} value={m}>{m} mins / pt</option>
                   ))}
                 </select>
+              </label>
+            )}
+          </section>
+
+          {/* SUBJECT-WISE BREAKDOWN */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-text-primary">Subject breakdown</h2>
+
+              <div className="inline-flex items-center gap-1 rounded-full bg-surface-sunken p-1">
+                <button
+                  type="button"
+                  onClick={() => setSubjectFilter('all')}
+                  aria-pressed={subjectFilter === 'all'}
+                  className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${
+                    subjectFilter === 'all' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubjectFilter('theories')}
+                  aria-pressed={subjectFilter === 'theories'}
+                  className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${
+                    subjectFilter === 'theories' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  Theory
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubjectFilter('labs')}
+                  aria-pressed={subjectFilter === 'labs'}
+                  className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${
+                    subjectFilter === 'labs' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  Labs
+                </button>
+                <button type="button" onClick={() => setSubjectFilter('habits')} aria-pressed={subjectFilter === 'habits'} className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${subjectFilter === 'habits' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'}`}>Habits</button>
+                <button type="button" onClick={() => setSubjectFilter('occasional')} aria-pressed={subjectFilter === 'occasional'} className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${subjectFilter === 'occasional' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'}`}>Occasional</button>
               </div>
             </div>
 
-            {/* 4 PRIMARY METRIC CARDS */}
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: isMobile ? '10px' : '14px' }}>
-              {/* Card 1: Total Attendance (Weighted %) */}
-              <div style={{ padding: isMobile ? '12px' : '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-                <div style={{ fontSize: isMobile ? '0.7rem' : '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Total Attendance</div>
-                <div style={{ fontSize: isMobile ? '1.4rem' : '1.7rem', fontWeight: 800, color: overallStats.pct < 75 ? '#f87171' : '#34d399', margin: '4px 0' }}>
-                  {overallStats.pct}%
-                </div>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  {overallStats.totAttendedCount} / {overallStats.totConductedCount} sessions attended
-                </div>
-              </div>
-
-              {/* Card 2: Theory Attendance % */}
-              <div style={{ padding: isMobile ? '12px' : '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-                <div style={{ fontSize: isMobile ? '0.7rem' : '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  📖 Theory Attendance
-                </div>
-                <div style={{ fontSize: isMobile ? '1.4rem' : '1.7rem', fontWeight: 800, color: overallStats.theoryPct === null ? 'var(--text-muted)' : overallStats.theoryPct < 75 ? '#f87171' : '#34d399', margin: '4px 0' }}>
-                  {overallStats.theoryPct !== null ? `${overallStats.theoryPct}%` : 'N/A'}
-                </div>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  {overallStats.theoryAttendedCount} / {overallStats.theoryConductedCount} classes attended
-                </div>
-              </div>
-
-              {/* Card 3: Class Labs Attendance % */}
-              <div style={{ padding: isMobile ? '12px' : '16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-                <div style={{ fontSize: isMobile ? '0.7rem' : '0.78rem', color: 'var(--text-secondary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  🧪 Class Labs
-                </div>
-                <div style={{ fontSize: isMobile ? '1.4rem' : '1.7rem', fontWeight: 800, color: overallStats.labPct === null ? 'var(--text-muted)' : overallStats.labPct < 75 ? '#f87171' : '#60a5fa', margin: '4px 0' }}>
-                  {overallStats.labPct !== null ? `${overallStats.labPct}%` : 'N/A'}
-                </div>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  {overallStats.labAttendedCount} / {overallStats.labConductedCount} labs attended
-                </div>
-              </div>
-
-              {/* Card 4: Hours & Minutes Spent in College */}
-              <div style={{ padding: isMobile ? '12px' : '16px', borderRadius: '12px', background: 'rgba(59,130,246,0.06)', border: '1px solid rgba(59,130,246,0.25)' }}>
-                <div style={{ fontSize: isMobile ? '0.7rem' : '0.78rem', color: '#93c5fd', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Timer size={13} color="#60a5fa" /> Hours Studied in Class
-                </div>
-                <div style={{ fontSize: isMobile ? '1.4rem' : '1.7rem', fontWeight: 800, color: '#60a5fa', margin: '4px 0' }}>
-                  {overallStats.hoursStudiedText}
-                </div>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  ({overallStats.totalMinutesStudied} mins · {classDurationMins}m / class)
-                </div>
-              </div>
-            </div>
-
-            {/* SECONDARY ROW: DETAILED COUNTS & MASS BUNK STATS */}
-            <div style={{ 
-              marginTop: '16px', 
-              paddingTop: '16px', 
-              borderTop: '1px solid rgba(255,255,255,0.08)',
-              display: 'grid', 
-              gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', 
-              gap: '12px' 
-            }}>
-              <div>
-                <div style={{ fontSize: isMobile ? '0.68rem' : '0.75rem', color: 'var(--text-secondary)' }}>Total Conducted</div>
-                <div style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: '#fff' }}>{overallStats.totConductedCount} sessions</div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{overallStats.theoryConductedCount} classes, {overallStats.labConductedCount} labs</div>
-              </div>
-              <div>
-                <div style={{ fontSize: isMobile ? '0.68rem' : '0.75rem', color: 'var(--text-secondary)' }}>Attended</div>
-                <div style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: '#34d399' }}>{overallStats.totAttendedCount} sessions</div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{overallStats.theoryAttendedCount} classes, {overallStats.labAttendedCount} labs</div>
-              </div>
-              <div>
-                <div style={{ fontSize: isMobile ? '0.68rem' : '0.75rem', color: 'var(--text-secondary)' }}>Absent</div>
-                <div style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: '#f87171' }}>{overallStats.totAbsentCount} sessions</div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{overallStats.theoryAbsentCount} classes, {overallStats.labAbsentCount} labs</div>
-              </div>
-              <div>
-                <div style={{ fontSize: isMobile ? '0.68rem' : '0.75rem', color: 'var(--text-secondary)' }}>Mass Bunks</div>
-                <div style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: '#fbbf24' }}>{overallStats.totMassBunkCount} sessions</div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{overallStats.theoryMassBunkCount} classes, {overallStats.labMassBunkCount} labs</div>
-              </div>
-              <div>
-                <div style={{ fontSize: isMobile ? '0.68rem' : '0.75rem', color: 'var(--text-secondary)' }}>Cancelled</div>
-                <div style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: '#94a3b8' }}>{overallStats.totCancelledCount}</div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>classes / labs</div>
-              </div>
-              <div>
-                <div style={{ fontSize: isMobile ? '0.68rem' : '0.75rem', color: 'var(--text-secondary)' }}>No Bunks Score</div>
-                <div style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: overallStats.pctWithoutMassBunks < 75 ? '#f87171' : '#34d399' }}>
-                  {overallStats.pctWithoutMassBunks}%
-                </div>
-                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>excl. mass bunks</div>
-              </div>
-            </div>
-          </div>
-
-          {/* SUBJECT-WISE BREAKDOWN HEADER WITH ALL / THEORIES / LABS FILTER */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '12px',
-            marginTop: '4px'
-          }}>
-            <h3 style={{ fontSize: isMobile ? '1rem' : '1.15rem', margin: '0', color: '#ffffff', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-              <BookOpen size={isMobile ? 18 : 20} color="var(--primary)" /> Subject-wise Breakdown
-            </h3>
-
-            {/* Filter Toggle Pills: All | Theories | Labs */}
-            <div style={{
-              display: 'inline-flex',
-              background: 'var(--bg-surface)',
-              padding: '3px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-subtle)',
-              gap: '4px',
-              width: isMobile ? '100%' : 'auto'
-            }}>
-              <button
-                type="button"
-                onClick={() => setSubjectFilter('all')}
-                className={`btn ${subjectFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{
-                  flex: isMobile ? 1 : 'none',
-                  fontSize: isMobile ? '0.72rem' : '0.78rem',
-                  padding: isMobile ? '5px 8px' : '5px 12px',
-                  borderRadius: '7px',
-                  border: 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  fontWeight: subjectFilter === 'all' ? 700 : 500
-                }}
-              >
-                <span>All</span>
-                <span style={{
-                  fontSize: '0.65rem',
-                  background: subjectFilter === 'all' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)',
-                  padding: '1px 6px',
-                  borderRadius: '10px',
-                  fontWeight: 700
-                }}>
-                  {subjectAnalytics.length}
-                </span>
+            {unloggedSubjectCount > 0 && (
+              <button type="button" aria-expanded={showUnloggedSubjects}
+                onClick={() => setShowUnloggedSubjects((prev) => !prev)}
+                className="text-sm font-medium text-accent-ink underline underline-offset-4">
+                {showUnloggedSubjects ? 'Hide unlogged subjects' : `Show unlogged subjects (${unloggedSubjectCount})`}
               </button>
-
-              <button
-                type="button"
-                onClick={() => setSubjectFilter('theories')}
-                className={`btn ${subjectFilter === 'theories' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{
-                  flex: isMobile ? 1 : 'none',
-                  fontSize: isMobile ? '0.72rem' : '0.78rem',
-                  padding: isMobile ? '5px 8px' : '5px 12px',
-                  borderRadius: '7px',
-                  border: 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  fontWeight: subjectFilter === 'theories' ? 700 : 500
-                }}
-              >
-                <span>📖 Theories</span>
-                <span style={{
-                  fontSize: '0.65rem',
-                  background: subjectFilter === 'theories' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)',
-                  padding: '1px 6px',
-                  borderRadius: '10px',
-                  fontWeight: 700
-                }}>
-                  {theorySubjectsCount}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSubjectFilter('labs')}
-                className={`btn ${subjectFilter === 'labs' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{
-                  flex: isMobile ? 1 : 'none',
-                  fontSize: isMobile ? '0.72rem' : '0.78rem',
-                  padding: isMobile ? '5px 8px' : '5px 12px',
-                  borderRadius: '7px',
-                  border: 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  fontWeight: subjectFilter === 'labs' ? 700 : 500
-                }}
-              >
-                <span>🧪 Labs</span>
-                <span style={{
-                  fontSize: '0.65rem',
-                  background: subjectFilter === 'labs' ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.08)',
-                  padding: '1px 6px',
-                  borderRadius: '10px',
-                  fontWeight: 700
-                }}>
-                  {labSubjectsCount}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {filteredSubjectAnalytics.length === 0 ? (
-            <div className="glass-panel" style={{
-              padding: isMobile ? '24px 16px' : '32px 20px',
-              textAlign: 'center',
-              borderRadius: '16px',
-              border: '1px dashed rgba(255,255,255,0.15)',
-              background: 'var(--bg-surface)'
-            }}>
-              <div style={{ fontSize: '2rem', marginBottom: '8px' }}>
-                {subjectFilter === 'labs' ? '🧪' : subjectFilter === 'theories' ? '📖' : '📚'}
+            )}
+            {visibleSubjectAnalytics.length === 0 ? (
+              <div className="py-10 px-5 rounded-xl bg-surface-sunken text-center space-y-1">
+                <p className="text-base font-medium text-text-primary">
+                  {unloggedSubjectCount > 0 ? 'No sessions logged yet' : subjectFilter === 'labs'
+                    ? 'No lab subjects'
+                    : subjectFilter === 'theories'
+                    ? 'No theory subjects'
+                    : 'No subjects tracked yet'}
+                </p>
+                <p className="text-sm text-text-secondary">
+                  {unloggedSubjectCount > 0
+                    ? 'Mark a class in the daily logger to see subject-level insights.'
+                    : 'Add subjects to your weekly timetable to calculate attendance margins here.'}
+                </p>
+                {unloggedSubjectCount > 0 && <button type="button" onClick={() => setActiveTab('tracker')} className="btn btn-secondary mt-3">Open daily logger</button>}
               </div>
-              <div style={{ fontSize: isMobile ? '0.9rem' : '1rem', fontWeight: 700, color: '#fff', marginBottom: '4px' }}>
-                {subjectFilter === 'labs' 
-                  ? 'No Lab Subjects Found' 
-                  : subjectFilter === 'theories' 
-                    ? 'No Theory Subjects Found' 
-                    : 'No Subjects Found'}
-              </div>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', maxWidth: '420px', margin: '0 auto' }}>
-                {subjectFilter === 'labs'
-                  ? 'No subjects are currently marked as Labs. You can mark any subject as a lab using the "Set as Lab" button on subject cards or when adding classes to your weekly timetable.'
-                  : subjectFilter === 'theories'
-                    ? 'All your scheduled subjects are marked as Labs.'
-                    : 'Add subjects to your timetable to track their individual attendance, safe bunks, and alert margins.'}
-              </p>
-            </div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(270px, 1fr))', gap: isMobile ? '12px' : '16px', width: '100%', boxSizing: 'border-box' }}>
-              {filteredSubjectAnalytics.map((sub) => {
-                const isAlert = sub.isAlert;
-                const isWeighted = (sub.points || 1) > 1;
-                const unitLabel = sub.isLab ? 'lab' : 'class';
-                const unitLabelPlural = sub.isLab ? 'labs' : 'classes';
+            ) : (
+              <div className="space-y-3">
+                {visibleSubjectAnalytics.map((sub) => {
+                  const isAlert = sub.isAlert;
+                  const isWeighted = (sub.points || 1) > 1;
+                  const unitLabel = sub.isLab ? 'lab' : 'class';
+                  const unitLabelPlural = sub.isLab ? 'labs' : 'classes';
+                  const isEditingThis = editingSubjectKey === sub.subject;
 
-                // Color Theme:
-                // Alert -> Red
-                // > 1 Pt (or Lab) -> Electric Blue
-                // Normal 1 Pt -> Emerald Green
-                const cardBorder = isAlert 
-                  ? '1px solid rgba(239,68,68,0.45)' 
-                  : isWeighted 
-                    ? '1px solid rgba(59,130,246,0.45)' 
-                    : '1px solid rgba(16,185,129,0.35)';
+                  return (
+                    <div key={sub.subject} className="p-4 sm:p-5 rounded-xl bg-surface space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[15px] font-semibold text-text-primary">{sub.subject}</span>
+                            {sub.totalConductedCount > 0 && (
+                              <StatusLabel tone={isAlert ? 'caution' : 'safe'}>
+                                {isAlert ? 'Below target' : 'On target'}
+                              </StatusLabel>
+                            )}
+                            {sub.isLab && (
+                              <span className="text-xs px-2 py-0.5 rounded-md border border-border-subtle bg-surface text-text-secondary font-medium">
+                                Lab
+                              </span>
+                            )}
+                            {isWeighted && (
+                              <span className="text-xs px-2 py-0.5 rounded-md border border-border-subtle bg-surface text-text-secondary font-mono-tabular">
+                                {sub.points} pts
+                              </span>
+                            )}
+                          </div>
 
-                const cardBg = isAlert 
-                  ? 'rgba(239,68,68,0.06)' 
-                  : isWeighted 
-                    ? 'rgba(59,130,246,0.06)' 
-                    : 'rgba(16,185,129,0.05)';
+                          <p className="text-sm text-text-secondary">
+                            {!sub.totalConductedCount ? 'No sessions logged yet' : isAlert
+                              ? `Attend next ${sub.neededClasses} ${sub.neededClasses === 1 ? unitLabel : unitLabelPlural} to reach ${sub.target}%`
+                              : `Safe: can miss up to ${sub.safeBunks} upcoming ${sub.safeBunks === 1 ? unitLabel : unitLabelPlural} (Target ${sub.target}%)`}
+                          </p>
+                        </div>
 
-                const pctColor = isAlert 
-                  ? '#f87171' 
-                  : isWeighted 
-                    ? '#60a5fa' 
-                    : '#34d399';
+                        <div className="flex items-center justify-between sm:justify-end gap-5 shrink-0">
+                          <div className="text-left sm:text-right text-xs font-mono-tabular text-text-secondary">
+                            <div>
+                              {sub.totalConductedCount ? <><strong className="text-text-primary">{sub.attendedCount}</strong>/{sub.totalConductedCount} attended</> : 'No sessions logged'}
+                            </div>
+                            {showFullBreakdown && sub.totalConductedCount > 0 && (
+                              <div>{sub.absentCount} absent • {sub.massbunkCount} bunks • {sub.cancelledCount} cancelled</div>
+                            )}
+                          </div>
 
-                return (
-                  <div
-                    key={sub.subject}
-                    className="glass-panel"
-                    style={{
-                      padding: isMobile ? '12px 14px' : '18px 20px',
-                      borderRadius: '14px',
-                      border: cardBorder,
-                      background: cardBg,
-                      boxSizing: 'border-box',
-                      minWidth: 0,
-                      overflow: 'hidden',
-                      width: '100%'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: '1 1 auto', flexWrap: 'wrap' }}>
-                        <h4 style={{ fontSize: isMobile ? '0.85rem' : '0.98rem', margin: 0, color: '#ffffff', wordBreak: 'break-word', minWidth: 0 }}>
-                          {sub.subject}
-                        </h4>
-                        {sub.isLab && (
-                          <span style={{ fontSize: '0.62rem', background: 'rgba(20, 20, 19, 0.06)', color: '#c4b5fd', border: '1px solid rgba(20, 20, 19, 0.06)', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, flexShrink: 0, whiteSpace: 'nowrap' }}>
-                            🧪 LAB
-                          </span>
-                        )}
-                        {isWeighted && (
-                          <span style={{ fontSize: '0.62rem', background: 'rgba(59,130,246,0.25)', color: '#93c5fd', border: '1px solid rgba(59,130,246,0.4)', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, flexShrink: 0, whiteSpace: 'nowrap' }}>
-                            ⚡ {sub.points} Pts
-                          </span>
-                        )}
-                      </div>
-                      <span style={{ fontSize: isMobile ? '0.95rem' : '1.15rem', fontWeight: 800, color: pctColor, flexShrink: 0 }}>
-                        {sub.percentage}%
-                      </span>
-                    </div>
+                          <div className="text-xl font-semibold font-mono-tabular w-16 text-right text-text-primary">
+                            {sub.totalConductedCount ? `${sub.percentage}%` : '—'}
+                          </div>
 
-                    {/* Point Weight & Type Selector Controls */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '10px', background: 'var(--bg-surface)', padding: isMobile ? '4px 8px' : '6px 10px', borderRadius: '8px', border: '1px solid var(--border-subtle)', flexWrap: 'wrap', width: '100%', boxSizing: 'border-box' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', minWidth: 0 }}>
-                        <span style={{ fontSize: isMobile ? '0.68rem' : '0.72rem', color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                          {isMobile ? 'Weight:' : 'Calculation Weight:'}
-                        </span>
-                        <select
-                          value={sub.points || 1}
-                          onChange={(e) => handleUpdateSubjectConfig(sub.subject, e.target.value, sub.isLab)}
-                          style={{ background: '#11121c', color: isWeighted ? '#93c5fd' : '#fff', border: isWeighted ? '1px solid rgba(59,130,246,0.5)' : '1px solid rgba(255,255,255,0.2)', borderRadius: '6px', fontSize: isMobile ? '0.68rem' : '0.72rem', padding: '2px 4px', cursor: 'pointer', outline: 'none', fontWeight: 700, maxWidth: '100%' }}
-                          title="Point weight used in the backend calculation for attendance percentage"
-                        >
-                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((p) => (
-                            <option key={p} value={p}>
-                              {p} {p === 1 ? (isMobile ? 'Pt' : 'Point') : (isMobile ? 'Pts' : 'Points')} / {sub.isLab ? 'Lab' : (isMobile ? 'Cls' : 'Class')}
-                            </option>
-                          ))}
-                        </select>
+                          <button
+                            type="button"
+                            onClick={() => setEditingSubjectKey(isEditingThis ? null : sub.subject)}
+                            aria-expanded={isEditingThis}
+                            className="min-h-11 px-3.5 rounded-xl bg-surface-sunken hover:bg-surface-hover text-sm font-medium text-text-primary cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink focus-visible:ring-offset-2"
+                          >
+                            {isEditingThis ? 'Done' : 'Edit'}
+                          </button>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateSubjectConfig(sub.subject, sub.points, !sub.isLab)}
-                        className="btn btn-secondary btn-sm"
-                        style={{
-                          fontSize: isMobile ? '0.66rem' : '0.7rem',
-                          padding: isMobile ? '2px 6px' : '2px 8px',
-                          borderRadius: '6px',
-                          background: sub.isLab ? 'rgba(20, 20, 19, 0.06)' : 'transparent',
-                          color: sub.isLab ? '#c4b5fd' : 'var(--text-secondary)',
-                          borderColor: sub.isLab ? 'rgba(20, 20, 19, 0.06)' : 'rgba(255,255,255,0.15)',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0
-                        }}
-                      >
-                        {sub.isLab ? (isMobile ? '🧪 Lab' : '🧪 Lab Active') : (isMobile ? '📖 Lab' : '📖 Set as Lab')}
-                      </button>
-                    </div>
+                      {isEditingThis && (
+                        <div className="pt-2 flex flex-wrap items-center gap-4 text-sm bg-surface-sunken px-4 py-3 rounded-xl">
+                          <label className="flex items-center gap-2 text-text-secondary">
+                            <span>Point weight:</span>
+                            <select
+                              value={sub.points || 1}
+                              onChange={(e) => handleUpdateSubjectConfig(sub.subject, e.target.value, sub.isLab)}
+                              className="h-9 px-2.5 rounded-lg border border-border-subtle bg-surface text-text-primary text-sm font-medium cursor-pointer"
+                            >
+                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((p) => (
+                                <option key={p} value={p}>
+                                  {p} {p === 1 ? 'pt' : 'pts'}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
 
-                    <div style={{ fontSize: isMobile ? '0.68rem' : '0.78rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '2px', wordBreak: 'break-word' }}>
-                      <span>Attended: <strong>{sub.attendedCount}</strong> {sub.attendedCount === 1 ? unitLabel : unitLabelPlural} / Conducted: <strong>{sub.totalConductedCount}</strong> {sub.totalConductedCount === 1 ? unitLabel : unitLabelPlural}</span>
-                      <span>Absent: <strong>{sub.absentCount}</strong> {sub.absentCount === 1 ? unitLabel : unitLabelPlural} · Mass Bunked: <strong>{sub.massbunkCount}</strong> · Cancelled: <strong>{sub.cancelledCount}</strong></span>
-                      {isWeighted && (
-                        <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontStyle: 'italic', marginTop: '2px' }}>
-                          (Backend weight: {sub.attendedPoints} / {sub.totalConductedPoints} pts)
-                        </span>
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateSubjectConfig(sub.subject, sub.points, !sub.isLab)}
+                            className={`h-9 px-3.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
+                              sub.isLab
+                                ? 'bg-accent-ink text-text-on-dark'
+                                : 'border border-border-subtle bg-surface text-text-primary hover:bg-surface-hover'
+                            }`}
+                          >
+                            {sub.isLab ? 'Marked as Lab' : 'Mark as Lab'}
+                          </button>
+                        </div>
                       )}
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
-                    <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: isMobile ? '0.68rem' : '0.78rem', wordBreak: 'break-word', lineHeight: '1.35' }}>
-                      {sub.isAlert ? (
-                        <span style={{ color: '#f87171', fontWeight: 600 }}>
-                          ⚠️ Attendance Alert: Attend next <strong>{sub.neededClasses}</strong> {sub.neededClasses === 1 ? unitLabel : unitLabelPlural} to reach {sub.target}%.
-                        </span>
-                      ) : (
-                        <span style={{ color: isWeighted ? '#60a5fa' : '#34d399', fontWeight: 600 }}>
-                          ✔ Safe Margin: Bunk up to <strong>{sub.safeBunks}</strong> upcoming {sub.safeBunks === 1 ? unitLabel : unitLabelPlural}.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Archived Semesters History */}
+          {/* Collapsible Archived Semesters History */}
           {archivedSemesters.length > 0 && (
-            <div className="glass-panel" style={{ padding: isMobile ? '16px' : '20px', marginTop: '10px' }}>
-              <h3 style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', margin: '0 0 14px 0', color: '#ffffff', display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Archive size={isMobile ? 16 : 18} color="var(--primary)" /> Past Semester Records ({archivedSemesters.length})
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <details className="pt-4 border-t border-border-subtle">
+              <summary className="min-h-[44px] inline-flex items-center gap-2 text-base font-semibold text-text-primary cursor-pointer list-none">
+                <Archive size={16} className="text-text-secondary" />
+                <span>Past semesters ({archivedSemesters.length})</span>
+              </summary>
+              <div className="mt-3 space-y-3">
                 {archivedSemesters.map((arch) => (
-                  <div key={arch.id} style={{ padding: isMobile ? '10px 12px' : '12px 16px', borderRadius: '12px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', justifyContent: 'space-between', gap: isMobile ? '8px' : 10 }}>
-                    <div style={{ minWidth: 0 }}>
-                      <strong style={{ color: '#ffffff', fontSize: isMobile ? '0.8rem' : '0.9rem', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Semester ({arch.startDate} to {arch.endDate})</strong>
-                      <span style={{ fontSize: isMobile ? '0.7rem' : '0.78rem', color: 'var(--text-secondary)', display: 'block', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        Overall Score: {arch.percentage}% ({arch.totalAttended} / {arch.totalConducted} classes attended)
-                      </span>
+                  <div key={arch.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-medium text-text-primary font-mono-tabular">
+                        {arch.startDate} to {arch.endDate}
+                      </div>
+                      <div className="text-xs text-text-secondary font-mono-tabular mt-0.5">
+                        {arch.percentage}% ({arch.totalAttended} / {arch.totalConducted} attended)
+                      </div>
                     </div>
-                    <button onClick={() => handleDeleteArchive(arch.id)} className="btn btn-secondary btn-sm" style={{ color: '#f87171', padding: isMobile ? '6px 10px' : undefined, fontSize: isMobile ? '0.7rem' : undefined, alignSelf: isMobile ? 'flex-start' : 'auto' }}>
-                      <Trash2 size={isMobile ? 11 : 13} /> {isMobile ? 'Delete' : 'Delete Record'}
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteArchive(arch)}
+                      className="min-h-[44px] px-3.5 rounded-lg bg-accent-danger-bg hover:opacity-90 text-xs font-semibold text-accent-danger inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                    >
+                      <Trash2 size={13} />
+                      <span>Delete archive</span>
                     </button>
                   </div>
                 ))}
               </div>
-            </div>
+            </details>
           )}
         </div>
       )}
 
-      {/* CENTERED WARNING MODAL FOR ENDING / STARTING NEW SEMESTER */}
-      {showEndSemModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          display: 'flex',
-          alignItems: 'flex-start', justifyContent: 'center', zIndex: 10000, padding: '40px 16px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel" style={{
-            maxWidth: '500px',
-            width: '100%',
-            padding: '28px',
-            borderRadius: '24px',
-            boxShadow: '0 20px 50px rgba(0,0,0,0.7)',
-            border: '1px solid rgba(239, 68, 68, 0.4)',
-            background: 'rgba(18, 14, 24, 0.95)',
-            textAlign: 'left',
-            margin: '0 auto 40px auto'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-              <div style={{ background: 'rgba(239, 68, 68, 0.2)', padding: '10px', borderRadius: '14px' }}>
-                <AlertTriangle size={28} color="#ef4444" />
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.2rem', margin: 0, color: '#ffffff' }}>End Current Semester?</h3>
-                <span style={{ fontSize: '0.8rem', color: '#f87171', fontWeight: 600 }}>
-                  ⚠️ Critical Action: Complete Timetable Wipe
-                </span>
-              </div>
-            </div>
+      {/* CONFIRM DELETE ROUTINE / EXTRA CLASS / ARCHIVE DIALOGS */}
+      <Dialog
+        open={Boolean(pendingDeleteRoutine)}
+        onClose={() => setPendingDeleteRoutine(null)}
+        title="Remove scheduled class?"
+        description="This removes the recurring slot from your weekly timetable. Existing daily attendance logs remain unchanged unless edited."
+        titleId="confirm-delete-routine-title"
+        maxWidth="max-w-md"
+        footer={(
+          <>
+            <button type="button" onClick={() => setPendingDeleteRoutine(null)} className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface text-sm font-medium text-text-primary hover:bg-surface-hover cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingDeleteRoutine) {
+                  handleDeleteRoutineClass(pendingDeleteRoutine.day, pendingDeleteRoutine.id);
+                  setPendingDeleteRoutine(null);
+                }
+              }}
+              className="min-h-[44px] px-4 rounded-lg bg-accent-danger text-white text-sm font-semibold hover:opacity-90 cursor-pointer"
+            >
+              Remove class
+            </button>
+          </>
+        )}
+      >
+        <p className="text-sm text-text-secondary">
+          Class: <strong className="text-text-primary">{pendingDeleteRoutine?.subject}</strong> ({pendingDeleteRoutine?.day})
+        </p>
+      </Dialog>
 
-            <div style={{
-              padding: '14px',
-              borderRadius: '12px',
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              color: 'var(--text-secondary)',
-              fontSize: '0.83rem',
-              lineHeight: 1.6,
-              marginBottom: '18px'
-            }}>
-              Starting a new semester will <strong>PERMANENTLY DELETE all your weekly routine subjects and daily attendance logs</strong> for the current semester.
-              <br /><br />
-              💡 <em>If you want to save your current semester stats or schedule, please take a screenshot or copy your analytics summary before proceeding.</em>
-            </div>
+      <Dialog
+        open={Boolean(pendingDeleteExtra)}
+        onClose={() => setPendingDeleteExtra(null)}
+        title="Remove extra class?"
+        description="Deletes this one-time class entry from the selected date."
+        titleId="confirm-delete-extra-title"
+        maxWidth="max-w-md"
+        footer={(
+          <>
+            <button type="button" onClick={() => setPendingDeleteExtra(null)} className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface text-sm font-medium text-text-primary hover:bg-surface-hover cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingDeleteExtra) {
+                  handleDeleteExtraClass(pendingDeleteExtra.id);
+                  setPendingDeleteExtra(null);
+                }
+              }}
+              className="min-h-[44px] px-4 rounded-lg bg-accent-danger text-white text-sm font-semibold hover:opacity-90 cursor-pointer"
+            >
+              Delete entry
+            </button>
+          </>
+        )}
+      >
+        <p className="text-sm text-text-secondary">
+          Extra class: <strong className="text-text-primary">{pendingDeleteExtra?.subject}</strong>
+        </p>
+      </Dialog>
 
-            <form onSubmit={(e) => { e.preventDefault(); handleConfirmNewSemester(); }} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label className="form-label" style={{ fontSize: '0.8rem' }}>New Semester Start Date</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={tempStartDateInput}
-                  onChange={(e) => setTempStartDateInput(e.target.value)}
-                  required
-                />
-              </div>
+      <Dialog
+        open={Boolean(pendingDeleteArchive)}
+        onClose={() => setPendingDeleteArchive(null)}
+        title="Delete archived semester?"
+        description="Removes this archived semester record permanently."
+        titleId="confirm-delete-archive-title"
+        maxWidth="max-w-md"
+        footer={(
+          <>
+            <button type="button" onClick={() => setPendingDeleteArchive(null)} className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface text-sm font-medium text-text-primary hover:bg-surface-hover cursor-pointer">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingDeleteArchive) {
+                  handleDeleteArchive(pendingDeleteArchive.id);
+                  setPendingDeleteArchive(null);
+                }
+              }}
+              className="min-h-[44px] px-4 rounded-lg bg-accent-danger text-white text-sm font-semibold hover:opacity-90 cursor-pointer"
+            >
+              Delete archive
+            </button>
+          </>
+        )}
+      >
+        <p className="text-sm font-mono-tabular text-text-secondary">
+          {pendingDeleteArchive?.startDate} to {pendingDeleteArchive?.endDate} ({pendingDeleteArchive?.percentage}%)
+        </p>
+      </Dialog>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 10 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowEndSemModal(false)}>
-                  Cancel & Keep Routine
-                </button>
-                <button
-                  type="submit"
-                  className="btn"
-                  style={{
-                    background: '#ef4444',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    padding: '10px 18px',
-                    borderRadius: '12px',
-                    border: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6
-                  }}
-                >
-                  <Trash2 size={16} /> I Understand, Delete Routine & Start Semester
-                </button>
-              </div>
-            </form>
-          </div>
+      {/* ARCHIVE & START NEW SEMESTER MODAL */}
+      <Dialog
+        open={showEndSemModal}
+        onClose={() => setShowEndSemModal(false)}
+        title="Archive & start new semester"
+        description="Moves current attendance stats into Past semesters and resets active weekly entries."
+        titleId="archive-sem-title"
+      >
+        <div className="p-4 rounded-lg border border-border-subtle bg-canvas text-sm text-text-secondary space-y-3 leading-relaxed">
+          <p>
+            Copied to archive: summary ({overallStats.pct}% across {overallStats.totAttendedCount}/{overallStats.totConductedCount} sessions) and weekly timetable snapshot. Active logs reset after confirmation.
+          </p>
+          <button
+            type="button"
+            onClick={handleExportAttendanceJson}
+            className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-xs font-medium text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download size={14} />
+            <span>Download JSON backup first</span>
+          </button>
         </div>
-      )}
 
-      {/* CHANGE START DATE MODAL */}
-      {showStartDateModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          display: 'flex',
-          alignItems: 'flex-start', justifyContent: 'center', zIndex: 10000, padding: '40px 16px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel modal-card" style={{ maxWidth: '440px', width: '100%', padding: '24px', borderRadius: '20px', textAlign: 'left', margin: '0 auto 40px auto' }}>
-            <h3 style={{ fontSize: '1.1rem', margin: '0 0 10px 0', color: '#ffffff', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CalendarCheck size={18} color="var(--primary)" /> Attendance & Semester Settings
-            </h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '16px' }}>
-              Classes conducted and attendance percentages are calculated from this semester start date.
-            </p>
-
-            <form onSubmit={handleUpdateStartDateOnly} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label className="form-label" style={{ fontSize: '0.78rem' }}>Semester Start Date</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={tempStartDateInput}
-                  onChange={(e) => setTempStartDateInput(e.target.value)}
-                  required
-                />
-              </div>
-
-              {/* Unmarked Attendance Behavior Setting */}
-              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontSize: '0.78rem', color: '#ffffff' }}>
-                  <input
-                    type="checkbox"
-                    checked={autoMarkAbsent}
-                    onChange={toggleAutoMarkAbsent}
-                    style={{ marginTop: '2px', cursor: 'pointer' }}
-                  />
-                  <span>
-                    <strong>Auto-mark past unmarked classes as absent</strong>
-                    <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      Default: OFF. Leave unchecked so unmarked classes remain unchanged and do not drop your percentage.
-                    </span>
-                  </span>
-                </label>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowStartDateModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Save Settings</button>
-              </div>
-            </form>
+        <form onSubmit={(e) => { e.preventDefault(); handleConfirmNewSemester(); }} className="space-y-4">
+          <div>
+            <label htmlFor="new-sem-start-date" className="block text-sm font-medium text-text-secondary mb-1.5">
+              New semester start date
+            </label>
+            <input
+              id="new-sem-start-date"
+              type="date"
+              className="w-full h-11 px-3.5 rounded-lg border border-border-subtle bg-surface text-sm text-text-primary"
+              value={tempStartDateInput}
+              onChange={(e) => setTempStartDateInput(e.target.value)}
+              required
+            />
           </div>
-        </div>
-      )}
 
-      {/* 1. SHARE ROUTINE MODAL */}
-      {showShareModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          display: 'flex',
-          alignItems: 'flex-start', justifyContent: 'center', zIndex: 10000, padding: '40px 16px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel modal-card" style={{ maxWidth: '440px', width: '100%', padding: '24px', borderRadius: '20px', textAlign: 'left', margin: '0 auto 40px auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-              <h3 style={{ fontSize: '1.15rem', margin: 0, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Share2 size={18} color="var(--primary)" /> Share Routine ID
-              </h3>
-              <button onClick={() => setShowShareModal(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
-            </div>
+          <div className="flex flex-wrap justify-end gap-2.5 pt-2 border-t border-border-subtle">
+            <button
+              type="button"
+              className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface text-sm font-medium hover:bg-surface-hover text-text-primary cursor-pointer"
+              onClick={() => setShowEndSemModal(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 rounded-full text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Archive size={15} />
+              <span>Archive &amp; start new semester</span>
+            </button>
+          </div>
+        </form>
+      </Dialog>
 
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '16px' }}>
-              Share this unique 6-character Routine ID with your classmates. Anyone can paste this code into their Attendance Tracker to instantly load your schedule!
+      {/* SEMESTER SETTINGS MODAL */}
+      <Dialog
+        open={showStartDateModal}
+        onClose={() => setShowStartDateModal(false)}
+        title="Semester settings"
+        description="Configure semester tracking start boundaries and rollover."
+        titleId="sem-settings-title"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleUpdateStartDateOnly} className="space-y-4">
+          <div>
+            <label htmlFor="sem-start-date-input" className="block text-sm font-medium text-text-secondary mb-1.5">
+              Semester start date
+            </label>
+            <input
+              id="sem-start-date-input"
+              type="date"
+              className="w-full h-11 px-3.5 rounded-lg border border-border-subtle bg-surface text-sm text-text-primary"
+              value={tempStartDateInput}
+              onChange={(e) => setTempStartDateInput(e.target.value)}
+              required
+            />
+            <p className="text-xs text-text-secondary mt-1">
+              Attendance totals calculate from this date onward.
             </p>
+          </div>
 
-            <div style={{ padding: '20px', background: 'rgba(20, 20, 19, 0.06)', border: '1px solid rgba(20, 20, 19, 0.06)', borderRadius: '16px', textAlign: 'center', marginBottom: '16px' }}>
-              <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#c4b5fd', fontWeight: 700 }}>
-                Unique Timetable ID
+          <label className="flex items-start gap-2.5 p-3.5 rounded-lg border border-border-subtle bg-canvas cursor-pointer text-sm text-text-primary">
+            <input
+              type="checkbox"
+              checked={autoMarkAbsent}
+              onChange={toggleAutoMarkAbsent}
+              className="mt-1 w-4 h-4 cursor-pointer"
+            />
+            <span>
+              <span className="font-medium block">Count unmarked past classes as absent</span>
+              <span className="block text-xs text-text-secondary mt-0.5">
+                When off, unmarked sessions do not affect your percentage.
               </span>
-              <div style={{ fontSize: '2.2rem', fontWeight: 800, color: '#ffffff', letterSpacing: '0.12em', margin: '8px 0', fontFamily: 'monospace' }}>
-                {activeShareCode}
-              </div>
+            </span>
+          </label>
 
+          <div className="pt-3 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowStartDateModal(false);
+                setTempStartDateInput(formatLocalDate(new Date()));
+                setShowEndSemModal(true);
+              }}
+              className="min-h-[44px] px-3.5 rounded-lg border border-ink bg-caution text-ink text-sm font-semibold hover:opacity-90 cursor-pointer"
+            >
+              End semester...
+            </button>
+
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleCopyShareCode}
-                className="btn btn-primary"
-                style={{ margin: '8px auto 0 auto', padding: '10px 20px', fontSize: '0.86rem', gap: 8 }}
+                className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-surface text-sm font-medium hover:bg-surface-hover text-text-primary cursor-pointer"
+                onClick={() => setShowStartDateModal(false)}
               >
-                {shareCopied ? <Check size={16} /> : <Copy size={16} />}
-                {shareCopied ? 'Copied to Clipboard!' : 'Copy Routine ID'}
+                Cancel
               </button>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowShareModal(false)}>Done</button>
+              <button type="submit" className="min-h-[44px] px-5 rounded-full text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer">
+                Save
+              </button>
             </div>
           </div>
-        </div>
-      )}
+        </form>
+      </Dialog>
 
-      {/* 2. IMPORT SHARED ROUTINE MODAL */}
-      {showImportModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          display: 'flex',
-          alignItems: 'flex-start', justifyContent: 'center', zIndex: 10000, padding: '40px 16px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel modal-card" style={{ maxWidth: '440px', width: '100%', padding: '24px', borderRadius: '20px', textAlign: 'left', margin: '0 auto 40px auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-              <h3 style={{ fontSize: '1.15rem', margin: 0, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Download size={18} color="#10b981" /> Import Routine by ID
-              </h3>
-              <button onClick={() => setShowImportModal(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <X size={18} />
+      {/* SHARE ROUTINE MODAL */}
+      <Dialog
+        open={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        title="Share weekly timetable"
+        description="Shares only your recurring class subjects, times, and rooms. Personal attendance counts stay private."
+        titleId="share-routine-title"
+        maxWidth="max-w-md"
+        footer={(
+          <button type="button" className="btn" onClick={() => setShowShareModal(false)}>Done</button>
+        )}
+      >
+        <div className="p-5 rounded-lg border border-border-subtle bg-canvas text-center space-y-3">
+          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-text-secondary block">
+            Unique Timetable ID
+          </span>
+          <div className="text-3xl font-semibold text-text-primary font-mono-tabular tracking-[0.12em]">
+            {activeShareCode}
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyShareCode}
+            className="btn btn-primary mx-auto"
+          >
+            {shareCopied ? <Check size={16} /> : <Copy size={16} />}
+            <span>{shareCopied ? 'Copied code' : 'Copy Routine ID'}</span>
+          </button>
+        </div>
+      </Dialog>
+
+      {/* IMPORT SHARED ROUTINE MODAL */}
+      <Dialog
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        title="Import routine by ID"
+        description="Loads a shared weekly timetable schedule into your workspace. Existing daily attendance logs remain unchanged."
+        titleId="import-routine-title"
+        maxWidth="max-w-md"
+      >
+        {importError && (
+          <div role="alert" className="p-3 rounded-lg border border-ink bg-caution text-ink text-sm font-medium flex items-center gap-2">
+            <AlertTriangle size={15} />
+            <span>{importError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleImportByCode} className="space-y-4">
+          <div>
+            <label htmlFor="import-routine-code" className="block text-sm font-medium text-text-secondary mb-1.5">Routine ID</label>
+            <input
+              id="import-routine-code"
+              type="text"
+              placeholder="e.g. RT-9X4K2A"
+              value={importCodeInput}
+              onChange={(e) => setImportCodeInput(e.target.value.toUpperCase())}
+              className="w-full h-11 px-3.5 rounded-lg border border-border-subtle bg-surface text-base text-center uppercase tracking-[0.08em] font-mono-tabular text-text-primary"
+              required
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-border-subtle">
+            <button type="button" className="btn" onClick={() => setShowImportModal(false)}>Cancel</button>
+            <button type="submit" disabled={importLoading} className="btn btn-primary">
+              {importLoading ? 'Loading...' : 'Load routine'}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* ADMIN / OWNER JSON ROUTINE CREATOR MODAL */}
+      <Dialog
+        open={showAdminJsonModal}
+        onClose={() => setShowAdminJsonModal(false)}
+        title="Admin JSON routine importer"
+        description="Validates structured timetable JSON and creates a shareable Routine ID."
+        titleId="admin-json-routine-title"
+        maxWidth="max-w-2xl"
+      >
+        {adminJsonError && (
+          <div role="alert" className="p-3 rounded-lg border border-ink bg-caution text-ink text-sm font-medium">
+            {adminJsonError}
+          </div>
+        )}
+
+        {adminGeneratedCode ? (
+          <div className="p-5 rounded-lg border border-border-subtle bg-canvas text-center space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-text-secondary block">
+              Generated Routine ID
+            </span>
+            <div className="text-3xl font-semibold text-text-primary font-mono-tabular tracking-[0.12em]">
+              {adminGeneratedCode}
+            </div>
+            <div className="flex justify-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined') {
+                    navigator.clipboard.writeText(adminGeneratedCode);
+                    setAdminCodeCopied(true);
+                    setTimeout(() => setAdminCodeCopied(false), 3000);
+                  }
+                }}
+                className="btn btn-primary"
+              >
+                {adminCodeCopied ? <Check size={16} /> : <Copy size={16} />}
+                <span>{adminCodeCopied ? 'Copied code' : 'Copy Routine ID'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminGeneratedCode('');
+                  setAdminJsonInput('');
+                  setShowAdminJsonModal(false);
+                }}
+                className="btn"
+              >
+                Done
               </button>
             </div>
-
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '16px' }}>
-              Paste the 6-character Routine ID shared by your classmate or professor to load their timetable into your tracker.
-            </p>
-
-            {importError && (
-              <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171', fontSize: '0.8rem', marginBottom: '14px' }}>
-                ⚠️ {importError}
-              </div>
-            )}
-
-            <form onSubmit={handleImportByCode} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label className="form-label" style={{ fontSize: '0.78rem' }}>Enter Routine ID</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. RT-9X4K2A"
-                  value={importCodeInput}
-                  onChange={(e) => setImportCodeInput(e.target.value.toUpperCase())}
-                  style={{ textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: '0.08em', fontSize: '1.1rem', textAlign: 'center', padding: '10px' }}
-                  required
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowImportModal(false)}>Cancel</button>
-                <button type="submit" disabled={importLoading} className="btn btn-primary" style={{ padding: '10px 18px' }}>
-                  {importLoading ? 'Fetching...' : 'Load & Apply Routine'}
+          </div>
+        ) : (
+          <form onSubmit={handleAdminGenerateFromJson} className="space-y-4">
+            <div>
+              <div className="flex justify-between items-center mb-1.5">
+                <label htmlFor="admin-json-payload" className="text-sm font-medium text-text-secondary">Routine JSON payload</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminJsonInput(JSON.stringify({
+                      semester_start_date: '2026-06-30',
+                      routine: {
+                        Monday: [
+                          { subject: 'Data Structures & Algorithms', startTime24: '09:30', durationHours: 1, durationMins: 30, room: 'Lab 3' }
+                        ],
+                        Tuesday: [],
+                        Wednesday: [],
+                        Thursday: [],
+                        Friday: [],
+                        Saturday: [],
+                        Sunday: []
+                      }
+                    }, null, 2));
+                  }}
+                  className="text-xs font-medium text-text-primary underline cursor-pointer"
+                >
+                  Insert example schema
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 3. ADMIN / OWNER JSON ROUTINE CREATOR MODAL */}
-      {showAdminJsonModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.88)',
-          display: 'flex',
-          alignItems: 'flex-start', justifyContent: 'center', zIndex: 10000, padding: '40px 16px', overflowY: 'auto'
-        }} className="animate-fade-in">
-          <div className="glass-panel modal-card" style={{ maxWidth: '620px', width: '100%', padding: '24px', borderRadius: '20px', textAlign: 'left', maxHeight: '90vh', overflowY: 'auto', margin: '0 auto 40px auto' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Code size={18} color="var(--primary)" />
-                <h3 style={{ fontSize: '1.15rem', margin: 0, color: '#ffffff' }}>Admin / AI JSON Routine Creator</h3>
-              </div>
-              <button onClick={() => setShowAdminJsonModal(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
+              <textarea
+                id="admin-json-payload"
+                rows={9}
+                placeholder="Paste valid JSON routine..."
+                value={adminJsonInput}
+                onChange={(e) => setAdminJsonInput(e.target.value)}
+                className="w-full p-3.5 rounded-lg border border-border-subtle bg-surface text-xs font-mono-tabular text-text-primary resize-vertical"
+                required
+              />
             </div>
 
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.4', marginBottom: '14px' }}>
-              Paste routine JSON generated by an AI or exported from another curriculum. The system will validate the schema, clean missing fields, and generate a shareable Routine ID!
-            </p>
-
-            {adminJsonError && (
-              <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171', fontSize: '0.8rem', marginBottom: '14px' }}>
-                ⚠️ {adminJsonError}
-              </div>
-            )}
-
-            {adminGeneratedCode ? (
-              <div style={{ padding: '20px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '16px', textAlign: 'center', marginBottom: '16px' }}>
-                <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#6ee7b7', fontWeight: 700 }}>
-                  Generated Routine ID for Students
-                </span>
-                <div style={{ fontSize: '2.4rem', fontWeight: 800, color: '#ffffff', letterSpacing: '0.12em', margin: '8px 0', fontFamily: 'monospace' }}>
-                  {adminGeneratedCode}
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 8 }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (typeof navigator !== 'undefined') {
-                        navigator.clipboard.writeText(adminGeneratedCode);
-                        setAdminCodeCopied(true);
-                        setTimeout(() => setAdminCodeCopied(false), 3000);
-                      }
-                    }}
-                    className="btn btn-primary"
-                    style={{ padding: '8px 18px', fontSize: '0.85rem', gap: 6 }}
-                  >
-                    {adminCodeCopied ? <Check size={16} /> : <Copy size={16} />}
-                    {adminCodeCopied ? 'Copied ID!' : 'Copy Routine ID'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminGeneratedCode('');
-                      setAdminJsonInput('');
-                      setShowAdminJsonModal(false);
-                    }}
-                    className="btn btn-secondary"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleAdminGenerateFromJson} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <label className="form-label" style={{ fontSize: '0.78rem', margin: 0 }}>Routine JSON Payload</label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAdminJsonInput(JSON.stringify({
-                          semester_start_date: "2026-06-30",
-                          routine: {
-                            Monday: [
-                              { subject: "Data Structures & Algorithms", startTime24: "09:30", durationHours: 1, durationMins: 30, room: "Lab 3" },
-                              { subject: "Database Management Systems", startTime24: "11:15", durationHours: 1, durationMins: 0, room: "Room 402" }
-                            ],
-                            Tuesday: [
-                              { subject: "Operating Systems", startTime24: "10:00", durationHours: 1, durationMins: 0, room: "Room 201" }
-                            ],
-                            Wednesday: [
-                              { subject: "Discrete Mathematics", startTime24: "09:00", durationHours: 1, durationMins: 30, room: "Room 105" }
-                            ],
-                            Thursday: [
-                              { subject: "Computer Networks", startTime24: "14:00", durationHours: 2, durationMins: 0, room: "Network Lab" }
-                            ],
-                            Friday: [
-                              { subject: "Software Engineering", startTime24: "10:30", durationHours: 1, durationMins: 0, room: "Room 302" }
-                            ],
-                            Saturday: [],
-                            Sunday: []
-                          }
-                        }, null, 2));
-                      }}
-                      className="btn btn-secondary btn-sm"
-                      style={{ fontSize: '0.7rem', padding: '2px 8px' }}
-                    >
-                      Fill Example Schema
-                    </button>
-                  </div>
-
-                  <textarea
-                    className="form-input"
-                    rows={10}
-                    placeholder="Paste valid JSON routine here..."
-                    value={adminJsonInput}
-                    onChange={(e) => setAdminJsonInput(e.target.value)}
-                    style={{ fontFamily: 'monospace', fontSize: '0.78rem', resize: 'vertical' }}
-                    required
-                  />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowAdminJsonModal(false)}>Cancel</button>
-                  <button type="submit" className="btn btn-primary" style={{ padding: '10px 20px', gap: 6 }}>
-                    <Sparkles size={15} /> Validate & Generate Routine ID
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-border-subtle">
+              <button type="button" className="btn" onClick={() => setShowAdminJsonModal(false)}>Cancel</button>
+              <button type="submit" className="btn btn-primary">
+                Generate Routine ID
+              </button>
+            </div>
+          </form>
+        )}
+      </Dialog>
     </div>
   );
 }

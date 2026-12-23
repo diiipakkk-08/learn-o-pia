@@ -7,7 +7,7 @@
  * - Student, Educator, and Administrator role-based access control (RBAC)
  */
 
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { supabase, isSupabaseLive } from '../lib/supabaseClient';
 import { foldersToProfilePayload, profilePayloadToFolders, saveWorkspaceFolders } from '../utils/workspaceFolders';
 
@@ -149,6 +149,16 @@ const fetchYoutubePlaylistVideosFallback = async (playlistId) => {
 export const fetchYoutubePlaylistVideos = async (playlistId) => {
   if (!playlistId) return [];
 
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = sessionStorage.getItem(`learnopia_yt_pl_${playlistId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+  }
+
   // Try Native YouTube iFrame Player API in Browser
   const nativeResult = await new Promise((resolve) => {
     let resolved = false;
@@ -216,28 +226,37 @@ export const fetchYoutubePlaylistVideos = async (playlistId) => {
                       clearTimeout(timeoutTimer);
                       try { player.destroy(); playerDiv.remove(); } catch {}
 
-                      // Fetch titles in parallel via oembed
-                      const formatted = await Promise.all(
-                        videoIds.map(async (vId, idx) => {
-                          let title = `Lecture ${idx + 1}`;
-                          try {
-                            const oeRes = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${vId}&format=json`);
-                            if (oeRes.ok) {
-                              const oeData = await oeRes.json();
-                              if (oeData.title) title = oeData.title;
-                            }
-                          } catch {}
+                      // Resolve titles in bounded batches for initial lectures to prevent 100+ parallel oembed storms
+                      const titleMap = {};
+                      const initialIds = videoIds.slice(0, 20);
+                      const BATCH_SIZE = 5;
+                      for (let i = 0; i < initialIds.length; i += BATCH_SIZE) {
+                        const batch = initialIds.slice(i, i + BATCH_SIZE);
+                        await Promise.all(
+                          batch.map(async (vId) => {
+                            try {
+                              const oeRes = await fetchWithTimeout(
+                                `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${vId}&format=json`,
+                                {},
+                                2000
+                              );
+                              if (oeRes.ok) {
+                                const oeData = await oeRes.json();
+                                if (oeData.title) titleMap[vId] = oeData.title;
+                              }
+                            } catch {}
+                          })
+                        );
+                      }
 
-                          return {
-                            id: 'yt-v-' + Date.now() + '-' + idx,
-                            title,
-                            description: '',
-                            youtubeId: vId,
-                            position: idx,
-                            likes: []
-                          };
-                        })
-                      );
+                      const formatted = videoIds.map((vId, idx) => ({
+                        id: 'yt-v-' + Date.now() + '-' + idx,
+                        title: titleMap[vId] || `Lecture ${idx + 1}`,
+                        description: '',
+                        youtubeId: vId,
+                        position: idx,
+                        likes: []
+                      }));
                       resolve(formatted);
                       return;
                     }
@@ -280,11 +299,19 @@ export const fetchYoutubePlaylistVideos = async (playlistId) => {
   });
 
   if (nativeResult && nativeResult.length > 0) {
-    console.log(`Native YT iFrame API extracted ${nativeResult.length} videos!`);
+    try {
+      sessionStorage.setItem(`learnopia_yt_pl_${playlistId}`, JSON.stringify(nativeResult));
+    } catch {}
     return nativeResult;
   }
 
-  return await fetchYoutubePlaylistVideosFallback(playlistId);
+  const fallbackResult = await fetchYoutubePlaylistVideosFallback(playlistId);
+  if (fallbackResult && fallbackResult.length > 0) {
+    try {
+      sessionStorage.setItem(`learnopia_yt_pl_${playlistId}`, JSON.stringify(fallbackResult));
+    } catch {}
+  }
+  return fallbackResult;
 };
 
 export const extractYoutubeVideoId = (url) => {
@@ -537,28 +564,7 @@ const SEED_COURSES = [
   }
 ];
 
-const SEED_STANDALONE_RESOURCES = [
-  {
-    id: 'res-1',
-    title: 'MAKAUT Engineering Mathematics Complete Formula Sheet (2025-26)',
-    url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-    type: 'pdf',
-    category: 'Formula Sheet & Quick Reference',
-    description: 'Comprehensive Quick Revision Formula Sheet for Calculus, Linear Algebra, and Differential Equations.',
-    author: 'Owner. Deepak Shaw',
-    createdAt: '2026-08-15'
-  },
-  {
-    id: 'res-2',
-    title: 'Physics-I Mechanics & Vector Calculus Lab Manual',
-    url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-    type: 'pdf',
-    category: 'Lab Manual',
-    description: 'Official Physics Laboratory Experiment Guide and viva question answers.',
-    author: 'Prof. Sarah Miller',
-    createdAt: '2026-08-16'
-  }
-];
+const SEED_STANDALONE_RESOURCES = [];
 
 const SEED_ANNOUNCEMENTS = [
   {
@@ -677,6 +683,7 @@ export function DatabaseProvider({ children }) {
   });
   const [authLoading, setAuthLoading] = useState(false);
   const [viewingProfileUser, setViewingProfileUser] = useState(null);
+  const syncInFlightRef = useRef(false);
 
   const openUserProfile = (userOrId) => {
     if (!userOrId) return;
@@ -774,7 +781,6 @@ export function DatabaseProvider({ children }) {
       videoIndex: item.videoIndex !== undefined ? item.videoIndex : 0,
       subjectId: item.subjectId || null,
       semester: item.semester || 1,
-      progress: item.progress !== undefined ? item.progress : 25,
       duration: item.duration || 'Lecture Track',
       timestamp: new Date().toISOString()
     };
@@ -1031,6 +1037,10 @@ export function DatabaseProvider({ children }) {
   };
 
   const syncSupabase = async () => {
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
+    let activeUserId = null;
+    let activeIsAdmin = false;
     // ── STEP 1: Auth session check with max 3.5s timeout protection ──────────
     const timeoutPromise = new Promise((resolve) => setTimeout(resolve, 3500));
     try {
@@ -1102,6 +1112,8 @@ export function DatabaseProvider({ children }) {
             } catch {}
           } else {
             setCurrentUser(mapped);
+            activeUserId = mapped.id;
+            activeIsAdmin = mapped.role === 'admin' || mapped.role === 'owner';
             localStorage.setItem('learnopia_current_user_stable', JSON.stringify(mapped));
             const pSem = dbProfile.pinned_semester || dbProfile.pinnedSemester;
             if (pSem) {
@@ -1115,9 +1127,15 @@ export function DatabaseProvider({ children }) {
           }
         }
       } else {
-        // No active auth session in Supabase — clear stale cached state
-        setCurrentUser(null);
-        localStorage.removeItem('learnopia_current_user_stable');
+        // No active auth session in Supabase — preserve active Guest explorer session if present
+        let cachedUser = null;
+        try {
+          cachedUser = JSON.parse(localStorage.getItem('learnopia_current_user_stable') || 'null');
+        } catch {}
+        if (!cachedUser?.isGuest) {
+          setCurrentUser(null);
+          localStorage.removeItem('learnopia_current_user_stable');
+        }
       }
     } catch (err) {
       console.warn('Supabase auth load warning:', err);
@@ -1128,13 +1146,16 @@ export function DatabaseProvider({ children }) {
 
     // ── STEP 2: Load all remaining data in PARALLEL with Promise.allSettled ───
     try {
+      const profileSelect = activeIsAdmin
+        ? 'id, name, username, email, phone, dob, role, status, college, department, course_name, joining_year, passing_year, total_semesters, interests, id_card_link, is_verified, verification_status, verification_type, onboarding_completed, folder_academic, folder_document, folder_links, folder_personal'
+        : 'id, name, username, role, status, college, department, course_name, is_verified, verification_status, verification_type';
+
       const results = await Promise.allSettled([
-        supabase.from('profiles').select('*'),
+        supabase.from('profiles').select(profileSelect),
         supabase.from('courses').select('*'),
         supabase.from('subjects').select('*'),
         supabase.from('playlists').select('*'),
         supabase.from('materials').select('*'),
-        supabase.from('marketplace_items').select('*').eq('status', 'active'),
         supabase.from('activity_logs').select('*').order('timestamp', { ascending: false }),
         supabase.from('announcements').select('*').order('created_at', { ascending: false }),
         supabase.from('standalone_resources').select('*')
@@ -1145,39 +1166,32 @@ export function DatabaseProvider({ children }) {
       const subs = results[2]?.status === 'fulfilled' ? results[2].value?.data : null;
       const playlists = results[3]?.status === 'fulfilled' ? results[3].value?.data : null;
       const materials = results[4]?.status === 'fulfilled' ? results[4].value?.data : null;
-      const marketplaceData = results[5]?.status === 'fulfilled' ? results[5].value?.data : null;
-      const logs = results[6]?.status === 'fulfilled' ? results[6].value?.data : null;
-      const announcementsData = results[7]?.status === 'fulfilled' ? results[7].value?.data : null;
-      const standaloneResData = results[8]?.status === 'fulfilled' ? results[8].value?.data : null;
+      const logs = results[5]?.status === 'fulfilled' ? results[5].value?.data : null;
+      const announcementsData = results[6]?.status === 'fulfilled' ? results[6].value?.data : null;
+      const standaloneResData = results[7]?.status === 'fulfilled' ? results[7].value?.data : null;
 
-      // Gracefully check if videos table is present in Supabase for backward compatibility
-      let existingVideos = [];
-      try {
-        const { data: vids } = await supabase.from('videos').select('*');
-        if (vids && Array.isArray(vids)) existingVideos = vids;
-      } catch (err) {
-        console.info('Supabase videos table not active; utilizing dynamic playlist architecture.');
-      }
+      // Videos are stored inside playlists.videos (deprecated videos table is no longer queried)
+      const existingVideos = [];
 
       if (profiles && profiles.length > 0) {
-        const mappedUsers = profiles.map(mapProfile);
+        const mappedUsers = profiles.map(mapProfile).map(({ password: _pw, ...rest }) => rest);
         setUsers(mappedUsers);
-        localStorage.setItem('learnopia_users_stable', JSON.stringify(mappedUsers));
 
         // If current user is logged in, sync their 4 folders and pinned semester from profile if available
-        if (currentUser?.id) {
-          const userProfile = profiles.find(p => p.id === currentUser.id);
+        const uid = activeUserId || currentUser?.id;
+        if (uid) {
+          const userProfile = profiles.find(p => p.id === uid);
           if (userProfile) {
             const remoteFolders = profilePayloadToFolders(userProfile);
             if (remoteFolders) {
-              saveWorkspaceFolders(currentUser.id, remoteFolders);
+              saveWorkspaceFolders(uid, remoteFolders);
             }
             const pSem = userProfile.pinned_semester || userProfile.pinnedSemester;
             if (pSem) {
-              localStorage.setItem(`learnopia_pinned_semester_${currentUser.id}`, pSem);
+              localStorage.setItem(`learnopia_pinned_semester_${uid}`, pSem);
               if (typeof window !== 'undefined') {
                 window.dispatchEvent(new CustomEvent('learnopia_pinned_semester_updated', {
-                  detail: { userId: currentUser.id, pinnedSemester: pSem }
+                  detail: { userId: uid, pinnedSemester: pSem }
                 }));
               }
             }
@@ -1190,6 +1204,7 @@ export function DatabaseProvider({ children }) {
           id: r.id,
           title: r.title,
           url: r.url,
+          thumbnailUrl: r.thumbnail_url || r.thumbnail || r.image_url || '',
           type: r.type || 'pdf',
           category: r.category || 'Formula Sheet & Quick Reference',
           description: r.description || '',
@@ -1315,29 +1330,6 @@ export function DatabaseProvider({ children }) {
         localStorage.setItem('learnopia_announcements', JSON.stringify(mappedAnn));
       }
 
-      if (marketplaceData && marketplaceData.length > 0) {
-        const mappedMarketplace = marketplaceData.map(m => ({
-          id: m.id,
-          title: m.title,
-          category: m.category,
-          price: m.price,
-          description: m.description,
-          author: m.author,
-          sellerId: m.seller_id,
-          contactMethod: m.contact_method || 'whatsapp',
-          contactDetail: m.contact_detail || '',
-          imageUrl: m.image_url,
-          keywords: m.keywords,
-          status: m.status || 'active',
-          listedAt: m.listed_at ? new Date(m.listed_at).getTime() : Date.now(),
-          createdAt: m.created_at
-        }));
-        localStorage.setItem('learnopia_marketplace_items', JSON.stringify(mappedMarketplace));
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new Event('learnopia_marketplace_updated'));
-        }
-      }
-
       if (logs && logs.length > 0) {
         setActivityLogs(logs);
         localStorage.setItem('learnopia_activity_logs', JSON.stringify(logs));
@@ -1384,6 +1376,8 @@ export function DatabaseProvider({ children }) {
 
     } catch (err) {
       console.warn('Supabase background data load warning:', err);
+    } finally {
+      syncInFlightRef.current = false;
     }
   };
 
@@ -1463,9 +1457,18 @@ export function DatabaseProvider({ children }) {
           } catch (err) {
             console.warn('[onAuthStateChange Profile Sync]', err);
           }
-        } else if (event === 'SIGNED_OUT' || !session?.user) {
+        } else if (event === 'SIGNED_OUT') {
           setCurrentUser(null);
           localStorage.removeItem('learnopia_current_user_stable');
+        } else if (!session?.user) {
+          let cachedUser = null;
+          try {
+            cachedUser = JSON.parse(localStorage.getItem('learnopia_current_user_stable') || 'null');
+          } catch {}
+          if (!cachedUser?.isGuest) {
+            setCurrentUser(null);
+            localStorage.removeItem('learnopia_current_user_stable');
+          }
         }
       });
 
@@ -1757,6 +1760,7 @@ export function DatabaseProvider({ children }) {
       email: 'guest@learnopia.edu',
       role: 'guest',
       isGuest: true,
+      onboardingCompleted: true,
       department: 'Open Scholar',
       semester: 'All Semesters',
       college: 'Community Campus',
@@ -2170,8 +2174,8 @@ export function DatabaseProvider({ children }) {
     const idToDelete = userId || currentUser?.id;
     if (!idToDelete) return { success: false, error: 'No user ID' };
 
-    // 1. Delete from Supabase tables + Sign Out session
-    if (isSupabaseLive) {
+    // 1. Delete from Supabase tables + Sign Out session (skip for local guest preview)
+    if (isSupabaseLive && idToDelete !== 'guest') {
       try {
         await supabase.from('profiles').delete().eq('id', idToDelete);
         await supabase.from('user_routines').delete().eq('user_id', idToDelete);
@@ -2197,11 +2201,13 @@ export function DatabaseProvider({ children }) {
       return next;
     });
 
+    setLastPlayed(null);
     setCurrentUser(null);
     localStorage.removeItem('learnopia_current_user_stable');
     localStorage.removeItem('learnopia_view');
     localStorage.removeItem('learnopia_selected_playlist');
     localStorage.removeItem('learnopia_selected_video');
+    localStorage.removeItem('learnopia_last_played');
     try {
       localStorage.removeItem(`learnopia_onboarding_done_${idToDelete}`);
       localStorage.removeItem(`learnopia_profile_${idToDelete}`);
@@ -2209,6 +2215,8 @@ export function DatabaseProvider({ children }) {
       localStorage.removeItem(`learnopia_attendance_logs_${idToDelete}`);
       localStorage.removeItem(`learnopia_archived_semesters_${idToDelete}`);
       localStorage.removeItem(`learnopia_semester_start_${idToDelete}`);
+      localStorage.removeItem(`learnopia_explorer_folders_v2_${idToDelete}`);
+      localStorage.removeItem(`learnopia_pinned_semester_${idToDelete}`);
     } catch {}
 
     return { success: true };

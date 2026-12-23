@@ -6,11 +6,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useDatabase } from '../../context/DatabaseContext';
+import { resolveCourseLectureCount } from '../../utils/courseMetadata';
 import {
   Users, BookOpen, ShieldCheck, Check, Award, Shield, X,
   ExternalLink, CheckCircle2, Heart, Video, Sliders, Clock, Sparkles,
   PowerOff, Power, Eye, Calendar, Copy, Trash2, CalendarDays, BookCheck,
-  AlertCircle, RefreshCw, Megaphone
+  AlertCircle, RefreshCw, Megaphone, Save, Link2
 } from 'lucide-react';
 
 export default function AdminDashboard() {
@@ -57,8 +58,8 @@ export default function AdminDashboard() {
   const [adInterval, setAdInterval] = useState(adSettings?.intervalMinutes || 15);
   const [adSkipDelay, setAdSkipDelay] = useState(adSettings?.skipDelaySeconds || 10);
   const [adYoutubeUrl, setAdYoutubeUrl] = useState(adSettings?.youtubeUrl || '');
-  const [adTitle, setAdTitle] = useState(adSettings?.title || "Support Learn-o-pia's Open Education Infrastructure");
-  const [adMsg, setAdMsg] = useState(adSettings?.message || "Learn-o-pia is built by students, for students. Help us keep all engineering degree curricula, attendance algorithms, and YouTube lecture sync servers fast, open, and free for everyone!");
+  const [adTitle, setAdTitle] = useState(adSettings?.title || "Support Learnopia's Open Education Infrastructure");
+  const [adMsg, setAdMsg] = useState(adSettings?.message || "Learnopia is built by students, for students. Help us keep all engineering degree curricula, attendance tracking, and lecture sync fast, open, and free for everyone.");
   const [adUrl, setAdUrl] = useState(adSettings?.targetUrl || "https://github.com/diiipakkk-08/learn-o-pia");
   const [adSavedToast, setAdSavedToast] = useState('');
 
@@ -100,8 +101,8 @@ export default function AdminDashboard() {
       setAdInterval(adSettings.intervalMinutes || 15);
       setAdSkipDelay(adSettings.skipDelaySeconds || 10);
       setAdYoutubeUrl(adSettings.youtubeUrl || '');
-      setAdTitle(adSettings.title || "Support Learn-o-pia's Open Education Infrastructure");
-      setAdMsg(adSettings.message || "Learn-o-pia is built by students, for students. Help us keep all engineering degree curricula, attendance algorithms, and YouTube lecture sync servers fast, open, and free for everyone!");
+      setAdTitle(adSettings.title || "Support Learnopia's Open Education Infrastructure");
+      setAdMsg(adSettings.message || "Learnopia is built by students, for students. Help us keep all engineering degree curricula, attendance tracking, and lecture sync fast, open, and free for everyone.");
       setAdUrl(adSettings.targetUrl || "https://github.com/diiipakkk-08/learn-o-pia");
     }
   }, [adSettings]);
@@ -135,7 +136,7 @@ export default function AdminDashboard() {
         message: adMsg.trim(),
         targetUrl: adUrl.trim()
       });
-      setAdSavedToast('✅ Community Ad & Video parameters updated and saved to Supabase!');
+      setAdSavedToast('Community ad settings saved.');
       setTimeout(() => setAdSavedToast(''), 4000);
     }
   };
@@ -183,7 +184,7 @@ export default function AdminDashboard() {
 
       const code = await createSharedRoutine(routineObj, semDate, title);
       setRoutineGenCode(code);
-      setRoutineSuccessToast(`✅ Routine generated successfully with ID: ${code}`);
+      setRoutineSuccessToast(`Routine generated. ID: ${code}`);
       setTimeout(() => setRoutineSuccessToast(''), 4500);
       await loadAllRoutines();
     } catch (err) {
@@ -200,9 +201,9 @@ export default function AdminDashboard() {
 
   const totalCourses = courses.length;
   const totalVideos = subjects.reduce((acc, s) => {
-    const plVideos = s.playlists ? s.playlists.reduce((sum, pl) => sum + pl.videos.length, 0) : 0;
+    const plVideos = s.playlists ? s.playlists.reduce((sum, pl) => sum + resolveCourseLectureCount(pl), 0) : 0;
     return acc + plVideos;
-  }, 0);
+  }, 0) + courses.reduce((acc, c) => acc + resolveCourseLectureCount(c), 0);
   const totalUsers = users.length;
   const learners = users.filter(u => u.role === 'learner');
   const admins = users.filter(u => u.role === 'admin' || u.role === 'owner');
@@ -212,131 +213,112 @@ export default function AdminDashboard() {
   const filteredUsers = users.filter(u => {
     if (!userSearchQuery.trim()) return true;
     const q = userSearchQuery.toLowerCase().trim();
-    return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    return (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
   });
 
   return (
-    <div className="w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 animate-fade-in" style={styles.container}>
-      {/* Metrics Header widgets */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-2">
-        <div className="glass-panel" style={styles.statCard}>
-          <div style={styles.statHeader}>
-            <span style={styles.statLabel}>Total Accounts</span>
-            <Users size={20} color="#3b82f6" />
+    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-5 lg:px-6 pt-6 pb-16 space-y-8 animate-fade-in text-left">
+      {/* Header */}
+      <header className="space-y-1">
+        <h1 className="text-[30px] sm:text-[36px] font-semibold text-text-primary tracking-[-0.03em] leading-[1.12]">
+          Admin operations
+        </h1>
+        <p className="text-sm text-text-secondary">
+          Review verification queues, manage accounts, and publish campus broadcasts.
+        </p>
+      </header>
+
+      <details className="admin-overview">
+        <summary className="min-h-[44px] inline-flex items-center text-sm font-medium text-text-primary cursor-pointer">Workspace summary</summary>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-0 sm:divide-x divide-border-subtle py-4 border-y border-border-subtle">
+        <div className="sm:pr-6">
+          <div className="flex items-center justify-between text-xs font-medium text-text-secondary">
+            <span>Total accounts</span>
+            <Users size={15} />
           </div>
-          <div style={styles.statVal}>{totalUsers}</div>
-          <div style={styles.statFooter}>
-            <span>{learners.length} Students | {admins.length} Admins</span>
+          <div className="text-3xl font-semibold font-mono-tabular text-text-primary mt-1">{totalUsers}</div>
+          <div className="text-xs text-text-secondary mt-1">
+            {learners.length} students • {admins.length} admins
           </div>
         </div>
 
-        <div className="glass-panel" style={styles.statCard}>
-          <div style={styles.statHeader}>
-            <span style={styles.statLabel}>Degree Programs</span>
-            <BookOpen size={20} color="var(--primary)" />
+        <div className="sm:px-6">
+          <div className="flex items-center justify-between text-xs font-medium text-text-secondary">
+            <span>Published courses</span>
+            <BookOpen size={15} />
           </div>
-          <div style={styles.statVal}>{totalCourses}</div>
-          <div style={styles.statFooter}>
-            <span>{totalVideos} video lectures published</span>
+          <div className="text-3xl font-semibold font-mono-tabular text-text-primary mt-1">{totalCourses}</div>
+          <div className="text-xs text-text-secondary mt-1">
+            {totalVideos} lectures indexed
           </div>
         </div>
 
-        <div className="glass-panel" style={styles.statCard}>
-          <div style={styles.statHeader}>
-            <span style={styles.statLabel}>Pending ID Verifications</span>
-            <ShieldCheck size={20} color="#f59e0b" />
+        <div className="sm:pl-6">
+          <div className="flex items-center justify-between text-xs font-medium text-text-secondary">
+            <span>Pending ID reviews</span>
+            <ShieldCheck size={15} />
           </div>
-          <div style={styles.statVal}>{pendingStudentVerifications.length}</div>
-          <div style={styles.statFooter}>
-            <span style={{ color: pendingStudentVerifications.length > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>
-              {pendingStudentVerifications.length > 0 ? 'Student ID cards awaiting review' : 'All accounts verified'}
-            </span>
+          <div className="text-3xl font-semibold font-mono-tabular text-text-primary mt-1">{pendingStudentVerifications.length}</div>
+          <div className="mt-1">
+            {pendingStudentVerifications.length > 0 ? (
+              <span className="inline-flex px-2 py-0.5 rounded-full bg-caution text-ink text-xs font-semibold">
+                Accounts awaiting review
+              </span>
+            ) : (
+              <span className="text-xs text-text-secondary">No ID reviews pending</span>
+            )}
           </div>
         </div>
       </div>
+      </details>
 
-      {/* Main Admin Console */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        
-        {/* Navigation Sidebar */}
-        <div className="glass-panel p-4 lg:col-span-4 xl:col-span-3">
-          <h4 style={styles.sidebarTitle}>Admin Panel Operations</h4>
-          <div className="flex flex-col gap-1.5">
-            <button 
-              onClick={() => setActiveTab('verification')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-mono-tabular transition-all text-left cursor-pointer ${
-                activeTab === 'verification'
-                  ? 'bg-accent-ink text-text-on-dark font-bold shadow-xs'
-                  : 'bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary border border-border-subtle font-medium'
-              }`}
-            >
-              <Award size={15} className="shrink-0" />
-              <span>Creator Queue ({pendingCreators.length})</span>
-            </button>
+      {/* Mobile Select + Desktop Single-Level Tabs */}
+      <div className="md:hidden pb-3 border-b border-border-subtle">
+        <label htmlFor="admin-mobile-tab" className="sr-only">Admin section</label>
+        <select
+          id="admin-mobile-tab"
+          value={activeTab}
+          onChange={(e) => setActiveTab(e.target.value)}
+          className="w-full h-11 px-3.5 rounded-lg border border-border-subtle bg-surface text-sm font-medium text-text-primary"
+        >
+          <option value="verification">Creator queue ({pendingCreators.length})</option>
+          <option value="student-verify">ID reviews ({pendingStudentVerifications.length})</option>
+          <option value="directory">Users</option>
+          <option value="routines">Routines ({sharedRoutinesList.length})</option>
+          <option value="ads">Ad controls</option>
+          <option value="announcements">Announcements ({announcements?.length || 0})</option>
+        </select>
+      </div>
 
-            <button 
-              onClick={() => setActiveTab('student-verify')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-mono-tabular transition-all text-left cursor-pointer ${
-                activeTab === 'student-verify'
-                  ? 'bg-accent-ink text-text-on-dark font-bold shadow-xs'
-                  : 'bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary border border-border-subtle font-medium'
-              }`}
-            >
-              <ShieldCheck size={15} className="shrink-0" />
-              <span>ID Verification Queue ({pendingStudentVerifications.length})</span>
-            </button>
-            
-            <button 
-              onClick={() => setActiveTab('directory')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-mono-tabular transition-all text-left cursor-pointer ${
-                activeTab === 'directory'
-                  ? 'bg-accent-ink text-text-on-dark font-bold shadow-xs'
-                  : 'bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary border border-border-subtle font-medium'
-              }`}
-            >
-              <Users size={15} className="shrink-0" />
-              <span>User Directories</span>
-            </button>
+      <div role="tablist" aria-label="Admin sections" className="hidden md:flex items-center gap-1.5 overflow-x-auto pb-3 border-b border-border-subtle">
+        {[
+          { id: 'verification', label: `Creator queue (${pendingCreators.length})`, icon: <Award size={14} /> },
+          { id: 'student-verify', label: `ID reviews (${pendingStudentVerifications.length})`, icon: <ShieldCheck size={14} /> },
+          { id: 'directory', label: 'Users', icon: <Users size={14} /> },
+          { id: 'routines', label: `Routines (${sharedRoutinesList.length})`, icon: <CalendarDays size={14} /> },
+          { id: 'ads', label: 'Ad controls', icon: <Heart size={14} /> },
+          { id: 'announcements', label: `Announcements (${announcements?.length || 0})`, icon: <Megaphone size={14} /> },
+        ].map((tab) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 min-h-[44px] rounded-full text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
+              activeTab === tab.id
+                ? 'bg-accent-ink text-text-on-dark font-semibold'
+                : 'border border-border-subtle bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+            }`}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
 
-            <button 
-              onClick={() => setActiveTab('routines')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-mono-tabular transition-all text-left cursor-pointer ${
-                activeTab === 'routines'
-                  ? 'bg-accent-ink text-text-on-dark font-bold shadow-xs'
-                  : 'bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary border border-border-subtle font-medium'
-              }`}
-            >
-              <CalendarDays size={15} className="shrink-0" />
-              <span>Routine Generator ({sharedRoutinesList.length})</span>
-            </button>
-
-            <button 
-              onClick={() => setActiveTab('ads')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-mono-tabular transition-all text-left cursor-pointer ${
-                activeTab === 'ads'
-                  ? 'bg-accent-ink text-text-on-dark font-bold shadow-xs'
-                  : 'bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary border border-border-subtle font-medium'
-              }`}
-            >
-              <Heart size={15} className="shrink-0" />
-              <span>Ads & Pop-up Controls</span>
-            </button>
-
-            <button 
-              onClick={() => setActiveTab('announcements')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-mono-tabular transition-all text-left cursor-pointer ${
-                activeTab === 'announcements'
-                  ? 'bg-accent-ink text-text-on-dark font-bold shadow-xs'
-                  : 'bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary border border-border-subtle font-medium'
-              }`}
-            >
-              <Megaphone size={15} className="shrink-0" />
-              <span>Announcements & Broadcasts ({announcements?.length || 0})</span>
-            </button>
-          </div>
-        </div>
-      {/* Console panel content */}
-        <div className="glass-panel p-6 lg:col-span-8 xl:col-span-9" style={styles.contentWorkspace}>
+      {/* Open Main Workspace */}
+      <div className="w-full space-y-6">
           
           {/* TAB 1: Creator Verification Queue */}
           {activeTab === 'verification' && (
@@ -483,7 +465,7 @@ export default function AdminDashboard() {
                           </td>
                           <td style={styles.td}>
                             <span className="badge badge-learner" style={{ fontSize: '0.65rem', marginBottom: '4px', display: 'inline-block' }}>
-                              {student.verificationType === 'professor' ? '👨‍🏫 Professor' : student.verificationType === 'creator' ? '✨ Creator' : '🎓 Student'}
+                              {student.verificationType === 'professor' ? 'Professor' : student.verificationType === 'creator' ? 'Creator' : 'Student'}
                             </span>
                             <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-primary)' }}>{student.college || 'Institution not set'}</span>
                             <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)' }}>{student.department || ''}</span>
@@ -541,35 +523,33 @@ export default function AdminDashboard() {
 
               {/* INSPECT PROFILE & ID PROOF MODAL */}
               {selectedInspectStudent && (
-                <div style={{
-                  position: 'fixed',
-                  top: 0, left: 0, right: 0, bottom: 0,
-                  background: 'rgba(0, 0, 0, 0.88)',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'center',
-                  zIndex: 10000,
-                  padding: '40px 20px',
-                  overflowY: 'auto'
-                }} className="animate-fade-in">
-                  <div className="glass-panel" style={{ maxWidth: '720px', width: '100%', padding: '26px', borderRadius: '24px', textAlign: 'left', maxHeight: '90vh', overflowY: 'auto', margin: '0 auto 40px auto' }}>
-                    
-                    {/* Modal Header */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '14px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: 40, height: 40, borderRadius: '12px', background: '#EFECE6', border: '1px solid #CFCAC0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <ShieldCheck size={22} color="var(--accent-forest, #1E5631)" />
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="fixed inset-0 z-50 bg-black/75 flex items-start justify-center p-4 sm:p-8 overflow-y-auto animate-fade-in"
+                  onClick={() => setSelectedInspectStudent(null)}
+                >
+                  <div
+                    className="modal-card w-full max-w-2xl p-6 sm:p-7 text-left max-h-[90vh] overflow-y-auto my-auto"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between mb-4 pb-3 border-b border-border-subtle">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-surface-sunken flex items-center justify-center text-accent-forest shrink-0">
+                          <ShieldCheck size={20} />
                         </div>
                         <div>
-                          <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--text-primary)' }}>Identity Verification Inspection</h3>
-                          <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Compare applicant's submitted data against their institutional document proof</span>
+                          <h3 className="text-base font-semibold text-text-primary m-0">Identity verification review</h3>
+                          <span className="text-xs text-text-secondary">Compare submitted details against institutional document link</span>
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => setSelectedInspectStudent(null)}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
+                        aria-label="Close verification review"
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
                       >
-                        <X size={20} />
+                        <X size={18} />
                       </button>
                     </div>
 
@@ -658,7 +638,7 @@ export default function AdminDashboard() {
                             <div>
                               <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>Requested Verification Role</span>
                               <span className="badge badge-learner" style={{ fontSize: '0.75rem', marginTop: 4, display: 'inline-block' }}>
-                                {selectedInspectStudent.verificationType === 'professor' ? '👨‍🏫 Professor / Faculty' : selectedInspectStudent.verificationType === 'creator' ? '✨ Creator' : '🎓 Verified Student'}
+                                {selectedInspectStudent.verificationType === 'professor' ? 'Professor / Faculty' : selectedInspectStudent.verificationType === 'creator' ? 'Creator' : 'Verified student'}
                               </span>
                             </div>
 
@@ -675,8 +655,8 @@ export default function AdminDashboard() {
                                   <ExternalLink size={14} /> Open ID Card Link in New Tab ↗
                                 </a>
                               ) : (
-                                <div style={{ padding: '10px', background: 'rgba(239,68,68,0.1)', borderRadius: '8px', color: '#f87171', fontSize: '0.78rem' }}>
-                                  ⚠️ No document link provided by the user.
+                                <div style={{ padding: '10px', background: 'var(--color-caution)', border: '1px solid var(--color-ink)', borderRadius: '8px', color: 'var(--color-ink)', fontSize: '0.78rem', fontWeight: 600 }}>
+                                  No document link provided by the user.
                                 </div>
                               )}
                             </div>
@@ -684,7 +664,7 @@ export default function AdminDashboard() {
                         </div>
 
                         <div style={{ padding: '14px', background: 'rgba(20, 20, 19, 0.06)', borderRadius: '14px', border: '1px solid rgba(20, 20, 19, 0.06)', fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-                          <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: 4 }}>💡 Verification Guide:</strong>
+                          <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: 4 }}>Verification guide</strong>
                           Check that the student's Full Name, College Name, and Course Match what is displayed on their institutional identity card or grade card document.
                         </div>
 
@@ -806,7 +786,7 @@ export default function AdminDashboard() {
                         </td>
                         <td style={styles.td}>
                           {user.isVerified ? (
-                            <span style={{ color: '#10b981', fontWeight: 700, fontSize: '0.78rem' }}>✔ Verified</span>
+                            <span className="text-accent-forest font-semibold text-xs inline-flex items-center gap-1"><Check size={13} /> Verified</span>
                           ) : (
                             <button
                               onClick={() => adminVerifyUser(user.id, 'verified')}
@@ -842,7 +822,7 @@ export default function AdminDashboard() {
                                 <button 
                                   onClick={() => changeUserRole(user.id, 'learner')}
                                   className="btn btn-secondary"
-                                  style={{ padding: '4px 8px', fontSize: '0.72rem', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.3)' }}
+                                  style={{ padding: '6px 10px', fontSize: '0.75rem', color: 'var(--color-ink)', background: 'var(--color-caution)', borderColor: 'var(--color-ink)' }}
                                   title="Demote Admin to Learner role"
                                 >
                                   Demote to Learner
@@ -850,7 +830,7 @@ export default function AdminDashboard() {
                                 <button 
                                   onClick={() => changeUserRole(user.id, 'creator')}
                                   className="btn btn-secondary"
-                                  style={{ padding: '4px 8px', fontSize: '0.72rem', color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.3)' }}
+                                  style={{ padding: '6px 10px', fontSize: '0.75rem', color: 'var(--color-ink)', borderColor: 'var(--border-subtle)' }}
                                   title="Demote Admin to Creator role"
                                 >
                                   Demote to Creator
@@ -898,13 +878,13 @@ export default function AdminDashboard() {
               </div>
 
               {routineSuccessToast && (
-                <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.35)', color: '#34d399', marginBottom: '16px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ padding: '12px 16px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--accent-forest)', marginBottom: '16px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <CheckCircle2 size={18} /> {routineSuccessToast}
                 </div>
               )}
 
               {routineGenError && (
-                <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)', color: '#f87171', marginBottom: '16px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ padding: '12px 16px', borderRadius: '8px', background: 'var(--color-caution)', border: '1px solid var(--color-ink)', color: 'var(--color-ink)', fontWeight: 600, marginBottom: '16px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <AlertCircle size={18} /> {routineGenError}
                 </div>
               )}
@@ -913,7 +893,7 @@ export default function AdminDashboard() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px', marginBottom: '24px' }}>
                 
                 {/* COLUMN 1: Routine Generator Form */}
-                <div style={{ padding: '20px', background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ padding: '20px', background: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
                   <h4 style={{ fontSize: '0.95rem', color: 'var(--text-primary)', margin: '0 0 14px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <CalendarDays size={18} color="var(--primary)" /> Generate New Routine ID
                   </h4>
@@ -1001,11 +981,11 @@ export default function AdminDashboard() {
 
                   {/* GENERATED ID DISPLAY BOX */}
                   {routineGenCode && (
-                    <div style={{ marginTop: '16px', padding: '18px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '14px', textAlign: 'center' }}>
-                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#34d399', fontWeight: 700 }}>
+                    <div style={{ marginTop: '16px', padding: '18px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', borderRadius: '10px', textAlign: 'center' }}>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent-forest)', fontWeight: 700 }}>
                         Shareable Routine ID
                       </span>
-                      <div style={{ fontSize: '2.2rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '0.12em', margin: '6px 0', fontFamily: 'monospace' }}>
+                      <div style={{ fontSize: '2.2rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.12em', margin: '6px 0', fontVariantNumeric: 'tabular-nums' }}>
                         {routineGenCode}
                       </div>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 12 }}>
@@ -1094,7 +1074,7 @@ export default function AdminDashboard() {
                               type="button"
                               onClick={() => handleDeleteSharedRoutine(item.share_code)}
                               className="btn btn-secondary btn-sm"
-                              style={{ padding: '6px 10px', fontSize: '0.75rem', color: '#f87171' }}
+                              style={{ padding: '6px 10px', fontSize: '0.75rem', color: 'var(--color-ink)', borderColor: 'var(--color-ink)', background: 'var(--color-caution)' }}
                               title="Delete Routine"
                             >
                               <Trash2 size={13} />
@@ -1117,23 +1097,23 @@ export default function AdminDashboard() {
                 <div>
                   <h3 style={styles.paneTitle}>Community Support Ads & Pop-up Controls</h3>
                   <p style={styles.paneSub}>
-                    Configure the purple header countdown bar, interval frequency, 10-second skip delay, video ads (YouTube URL), and global on/off state.
+                    Configure the support banner countdown bar, interval frequency, 10-second skip delay, video ads (YouTube URL), and global on/off state.
                   </p>
                 </div>
               </div>
 
               {adSavedToast && (
-                <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.35)', color: '#34d399', marginBottom: '16px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }} className="animate-fade-in">
+                <div style={{ padding: '12px 16px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--accent-forest)', marginBottom: '16px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }} className="animate-fade-in">
                   <CheckCircle2 size={18} /> {adSavedToast}
                 </div>
               )}
 
-              {/* MASTER CONTROL CARD (Turn Off Forever / Turn On) */}
+              {/* MASTER CONTROL CARD */}
               <div style={{
                 padding: '20px',
-                background: adEnabled ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-                borderRadius: '16px',
-                border: adEnabled ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+                background: adEnabled ? 'var(--bg-surface)' : 'var(--color-caution)',
+                borderRadius: '12px',
+                border: adEnabled ? '1px solid var(--border-strong)' : '1px solid var(--color-ink)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -1147,17 +1127,16 @@ export default function AdminDashboard() {
                       width: 10,
                       height: 10,
                       borderRadius: '50%',
-                      background: adEnabled ? '#10b981' : '#ef4444',
-                      boxShadow: adEnabled ? '0 0 10px #10b981' : '0 0 10px #ef4444'
+                      background: adEnabled ? 'var(--accent-forest)' : 'var(--color-ink)'
                     }} />
-                    <strong style={{ fontSize: '1rem', color: 'var(--text-primary)' }}>
-                      {adEnabled ? 'Ad System is Active & Broadcasting' : 'Ad System is Completely TURNED OFF FOREVER'}
+                    <strong style={{ fontSize: '1rem', color: adEnabled ? 'var(--text-primary)' : 'var(--color-ink)' }}>
+                      {adEnabled ? 'Support bar is active' : 'Support bar & modals are disabled'}
                     </strong>
                   </div>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'block', lineHeight: 1.4 }}>
+                  <span style={{ fontSize: '0.84rem', color: adEnabled ? 'var(--text-secondary)' : 'var(--color-ink)', display: 'block', lineHeight: 1.4 }}>
                     {adEnabled
-                      ? 'When active, logged-in learners without credits see the top purple countdown bar and pop-up modal. Click the button on the right to disable completely.'
-                      : 'All ads, countdown progress bars, and donation pop-ups are completely silenced across the entire platform. No user will see any ads.'}
+                      ? 'When active, signed-in students see optional support prompts. Disable below to silence all support banners.'
+                      : 'All support countdown bars and sponsor modals are disabled across the workspace.'}
                   </span>
                 </div>
 
@@ -1168,43 +1147,39 @@ export default function AdminDashboard() {
                       onClick={() => handleToggleAdSystemForever(false)}
                       className="btn"
                       style={{
-                        background: 'rgba(239, 68, 68, 0.2)',
-                        border: '1px solid rgba(239, 68, 68, 0.5)',
-                        color: '#f87171',
+                        background: 'var(--color-caution)',
+                        border: '1px solid var(--color-ink)',
+                        color: 'var(--color-ink)',
                         padding: '10px 20px',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         fontSize: '0.86rem',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 8,
                         cursor: 'pointer',
-                        borderRadius: '10px'
+                        borderRadius: '8px'
                       }}
-                      title="Turn off the ad system forever"
+                      title="Disable community support prompts"
                     >
-                      <PowerOff size={16} /> Turn Off Ads Forever (Disable Completely)
+                      <PowerOff size={16} /> Disable Support Prompts
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => handleToggleAdSystemForever(true)}
-                      className="btn"
+                      className="btn btn-primary"
                       style={{
-                        background: 'rgba(16, 185, 129, 0.2)',
-                        border: '1px solid rgba(16, 185, 129, 0.5)',
-                        color: '#34d399',
                         padding: '10px 20px',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         fontSize: '0.86rem',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 8,
-                        cursor: 'pointer',
-                        borderRadius: '10px'
+                        cursor: 'pointer'
                       }}
-                      title="Turn on the ad system"
+                      title="Enable community support prompts"
                     >
-                      <Power size={16} /> ▶ Turn On Ad System Live
+                      <Power size={16} /> Enable Support Prompts
                     </button>
                   )}
                 </div>
@@ -1336,7 +1311,7 @@ export default function AdminDashboard() {
                       fontSize: '0.88rem'
                     }}
                   >
-                    💾 Save & Broadcast Ad Settings
+                    <Save size={16} /> Save &amp; Broadcast Ad Settings
                   </button>
                 </div>
               </form>
@@ -1356,13 +1331,13 @@ export default function AdminDashboard() {
               </div>
 
               {annToast && (
-                <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.35)', color: '#34d399', marginBottom: '16px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }} className="animate-fade-in">
+                <div style={{ padding: '12px 16px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--accent-forest)', marginBottom: '16px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }} className="animate-fade-in">
                   <CheckCircle2 size={18} /> {annToast}
                 </div>
               )}
 
               {/* BROADCAST FORM */}
-              <form onSubmit={handleBroadcastSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '20px', background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid rgba(20, 20, 19, 0.06)', marginBottom: '24px' }}>
+              <form onSubmit={handleBroadcastSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '20px', background: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-subtle)', marginBottom: '24px' }}>
                 <h4 style={{ fontSize: '0.95rem', color: 'var(--text-primary)', margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Megaphone size={16} color="var(--primary)" /> Send Broadcast Announcement
                 </h4>
@@ -1430,7 +1405,7 @@ export default function AdminDashboard() {
                   </div>
                 </div>
                 <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0 }}>
-                  💡 Attaching a link will automatically publish a new entry into the <strong>Resources</strong> section for all learners!
+                  Attaching a link will automatically publish a new entry into the <strong>Resources</strong> section for all learners.
                 </p>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -1489,15 +1464,16 @@ export default function AdminDashboard() {
                                 alignItems: 'center',
                                 gap: '6px',
                                 fontSize: '0.75rem',
-                                color: '#10b981',
-                                background: 'rgba(16, 185, 129, 0.1)',
+                                color: 'var(--accent-forest)',
+                                background: 'var(--bg-canvas)',
+                                border: '1px solid var(--border-subtle)',
                                 padding: '4px 10px',
                                 borderRadius: '6px',
                                 textDecoration: 'none',
                                 fontWeight: 600
                               }}
                             >
-                              🔗 Open Attached Resource ({ann.resourceTitle || 'External Link'}) &rarr;
+                              <Link2 size={14} className="inline mr-1" /> Open Attached Resource ({ann.resourceTitle || 'External Link'}) &rarr;
                             </a>
                           </div>
                         )}
@@ -1510,8 +1486,6 @@ export default function AdminDashboard() {
           )}
 
         </div>
-
-      </div>
     </div>
   );
 }
@@ -1553,8 +1527,6 @@ const styles = {
   },
   sidebarTitle: {
     fontSize: '0.85rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
     color: 'var(--text-secondary)',
     margin: '0 0 12px 0'
   },
@@ -1588,12 +1560,13 @@ const styles = {
     gap: '8px'
   },
   paneTitle: {
-    fontSize: '1.2rem',
+    fontSize: '1.15rem',
+    fontWeight: 600,
     margin: 0,
     color: 'var(--text-primary)'
   },
   paneSub: {
-    fontSize: '0.85rem',
+    fontSize: '0.88rem',
     color: 'var(--text-secondary)',
     margin: '0 0 16px 0'
   },
@@ -1607,21 +1580,20 @@ const styles = {
     textAlign: 'left'
   },
   tableRowHead: {
-    borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
+    borderBottom: '1px solid var(--border-subtle)'
   },
   th: {
     padding: '10px 12px',
     fontSize: '0.78rem',
     color: 'var(--text-muted)',
-    fontWeight: 600,
-    textTransform: 'uppercase'
+    fontWeight: 600
   },
   tableRow: {
-    borderBottom: '1px solid rgba(255, 255, 255, 0.04)'
+    borderBottom: '1px solid var(--border-subtle)'
   },
   td: {
     padding: '12px',
-    fontSize: '0.85rem',
+    fontSize: '0.88rem',
     color: 'var(--text-primary)'
   },
   emptyVerification: {

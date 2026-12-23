@@ -1,48 +1,40 @@
-/**
- * Maintenance404.jsx
- * Displayed when the database or platform is undergoing scheduled maintenance.
- */
-
 import React from 'react';
-import { Wrench, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { PrimaryButton, SecondaryButton } from './ui/EditorialPrimitives';
 
+/**
+ * Displayed when the platform is undergoing scheduled maintenance.
+ * States only what is known without fabricating uptime ETAs or guarantees.
+ */
 export default function Maintenance404({ onRefresh, onAdminClick }) {
   return (
-    <div className="min-h-screen bg-canvas text-text-primary flex flex-col items-center justify-center p-6 text-center">
-      <div className="w-full max-w-lg rounded-xl border border-border-subtle bg-surface p-8 sm:p-10 shadow-modal space-y-6">
-        <div className="w-12 h-12 rounded-xl border border-border-strong bg-[#EFECE6] flex items-center justify-center mx-auto text-accent-amber">
-          <Wrench size={24} />
-        </div>
-
-        <div className="space-y-2">
-          <span className="font-editorial text-3xl sm:text-4xl tracking-tight block">
-            Scheduled Maintenance
-          </span>
-          <p className="text-sm text-text-secondary max-w-md mx-auto leading-relaxed">
-            The Learnopia database infrastructure is currently undergoing scheduled optimization. All student routines and course progress are securely preserved.
+    <div className="min-h-screen bg-canvas text-text-primary flex items-center">
+      <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-5 lg:px-6 py-16 text-left">
+        <div className="max-w-[52ch] space-y-6">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] px-2.5 py-1 rounded-full inline-block bg-caution text-ink">
+            Scheduled maintenance
           </p>
-        </div>
 
-        <div className="p-3.5 rounded-lg border border-[#F5DCB7] bg-accent-amber-bg text-accent-amber text-xs font-mono-tabular">
-          INFRASTRUCTURE UPGRADE IN PROGRESS • CHECK BACK MOMENTARILY
-        </div>
+          <div className="space-y-2.5">
+            <h1 className="text-[32px] sm:text-[40px] font-semibold tracking-[-0.03em] leading-[1.12] text-text-primary">
+              Learnopia is temporarily unavailable.
+            </h1>
+            <p className="text-base text-text-secondary leading-[1.55]">
+              Service maintenance is currently underway. Refresh the page to check whether normal access has resumed.
+            </p>
+          </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <button
-            onClick={onRefresh || (() => window.location.reload())}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark flex items-center justify-center gap-2 hover:opacity-95"
-          >
-            <RefreshCw size={14} />
-            <span>Check Platform Status</span>
-          </button>
-          {onAdminClick && (
-            <button
-              onClick={onAdminClick}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-lg text-xs font-semibold border border-border-strong bg-surface hover:bg-surface-hover"
-            >
-              Staff Access
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <PrimaryButton onClick={onRefresh || (() => window.location.reload())}>
+              <RefreshCw size={15} />
+              <span>Check status</span>
+            </PrimaryButton>
+            {onAdminClick && (
+              <SecondaryButton onClick={onAdminClick}>
+                Staff access
+              </SecondaryButton>
+            )}
+          </div>
         </div>
       </div>
     </div>

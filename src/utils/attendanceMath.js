@@ -6,12 +6,13 @@
 export function calculateAttendanceMetrics(attended, total, targetRatio = 0.75) {
   if (total === 0) {
     return {
-      percentage: '100.0',
-      isSafe: true,
+      percentage: '—',
+      isSafe: null,
+      status: 'neutral',
       canMiss: 0,
       needToAttend: 0,
-      pillText: 'No classes conducted yet',
-      detailText: 'Ready to track from lecture #1'
+      pillText: 'No classes logged yet',
+      detailText: 'Log your classes in Attendance to track your 75% target'
     };
   }
 
@@ -24,6 +25,7 @@ export function calculateAttendanceMetrics(attended, total, targetRatio = 0.75) 
     return {
       percentage,
       isSafe: true,
+      status: 'safe',
       canMiss,
       needToAttend: 0,
       pillText: `${percentage}% Safe • Can miss ${canMiss} ${canMiss === 1 ? 'class' : 'classes'}`,
@@ -35,6 +37,7 @@ export function calculateAttendanceMetrics(attended, total, targetRatio = 0.75) 
     return {
       percentage,
       isSafe: false,
+      status: 'alert',
       canMiss: 0,
       needToAttend,
       pillText: `${percentage}% Alert • Attend next ${needToAttend}`,
@@ -54,13 +57,18 @@ export function getLiveAttendanceSummary(userId = 'guest') {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.percentage !== 'undefined') {
+        const attended = Number(parsed.attended) || 0;
+        const total = Number(parsed.total) || 0;
+        if (total <= 0) {
+          return calculateAttendanceMetrics(0, 0, 0.75);
+        }
         const pctNum = parseFloat(parsed.percentage);
-        const math = calculateAttendanceMetrics(parsed.attended || 0, parsed.total || 0, 0.75);
+        const math = calculateAttendanceMetrics(attended, total, 0.75);
         return {
           ...math,
           percentage: !isNaN(pctNum) ? pctNum.toFixed(1) : math.percentage,
-          attended: parsed.attended || 0,
-          total: parsed.total || 0,
+          attended,
+          total,
           isSafe: !isNaN(pctNum) ? pctNum >= 75 : math.isSafe
         };
       }

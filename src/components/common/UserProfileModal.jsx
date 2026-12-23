@@ -1,10 +1,11 @@
 /**
  * UserProfileModal.jsx
- * Standalone, high-craft modal for inspecting any student, creator, or seller profile.
- * Accessible across the Admin User Directories, Verification Queues, and Marketplace.
+ * Standalone modal for inspecting any student or creator profile.
+ * Accessible from Admin User Directories and Verification Queues.
  */
 
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   User,
@@ -22,7 +23,6 @@ import {
   Sparkles,
   Award,
   BookOpen,
-  ShoppingBag,
   Check,
   AlertTriangle
 } from 'lucide-react';
@@ -36,8 +36,7 @@ export default function UserProfileModal({ user, onClose }) {
     makeAdmin,
     changeUserRole,
     suspendUser,
-    activateUser,
-    marketplaceItems
+    activateUser
   } = useDatabase();
 
   // Find latest record from database users list if available
@@ -68,29 +67,32 @@ export default function UserProfileModal({ user, onClose }) {
         .slice(0, 2)
     : 'U';
 
-  // Count marketplace items listed by this user
-  const sellerListings = marketplaceItems
-    ? marketplaceItems.filter(item => item.sellerId === activeUser.id || item.author === activeUser.name)
-    : [];
-
   const calculatedSemesters = activeUser.totalSemesters ||
     (activeUser.passingYear && activeUser.joiningYear
       ? Math.max(1, (parseInt(activeUser.passingYear, 10) - parseInt(activeUser.joiningYear, 10)) * 2)
       : 8);
 
-  return (
+  const isOwnProfile = Boolean(currentUser?.id && activeUser?.id && currentUser.id === activeUser.id);
+  const canViewPrivateMeta = Boolean(isAdminOrOwner || isOwnProfile);
+  const cleanHandleBase = (activeUser.name || 'user').split('(')[0].trim().toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-start sm:items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={formattedDesignation}
+      className="fixed inset-0 z-[100000] flex items-start sm:items-center justify-center p-3 sm:p-6 bg-ink/55 overflow-y-auto animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-surface border border-border-subtle rounded-xl shadow-modal text-text-primary my-auto relative space-y-5 p-5 sm:p-7"
+        className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-surface border border-border-subtle rounded-xl text-text-primary my-auto relative space-y-5 p-5 sm:p-7"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Floating Close Button */}
+        {/* Top Close Button */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-xl border border-border-subtle bg-surface hover:bg-surface-hover text-text-muted hover:text-text-primary transition-colors cursor-pointer shadow-xs z-10"
+          className="absolute top-3.5 right-3.5 w-11 h-11 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary transition-colors cursor-pointer z-10 flex items-center justify-center"
           title="Close profile (Esc)"
           aria-label="Close"
         >
@@ -100,7 +102,7 @@ export default function UserProfileModal({ user, onClose }) {
         {/* Profile Hero Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 pt-1 border-b border-border-subtle pb-5">
           {/* Centered & Cropped DP Frame */}
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-border-strong bg-subtle shrink-0 shadow-md relative flex items-center justify-center">
+          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border border-border-strong bg-subtle shrink-0 relative flex items-center justify-center">
             {activeUser.picture ? (
               <img
                 src={activeUser.picture}
@@ -136,12 +138,12 @@ export default function UserProfileModal({ user, onClose }) {
                   </span>
                 </span>
               ) : activeUser.verificationStatus === 'pending' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-accent-amber-bg text-accent-amber border border-border-pill-alert">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-caution text-ink border border-ink">
                   <Clock size={12} />
                   <span>ID Verification Pending</span>
                 </span>
               ) : activeUser.verificationStatus === 'rejected' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-accent-danger-bg text-accent-danger border border-border-pill-danger">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-caution text-ink border border-ink">
                   <XCircle size={12} />
                   <span>Verification Rejected</span>
                 </span>
@@ -153,7 +155,7 @@ export default function UserProfileModal({ user, onClose }) {
 
               {/* Status Badge */}
               {activeUser.status === 'suspended' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-accent-danger-bg text-accent-danger border border-border-pill-danger">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-caution text-ink border border-ink">
                   Suspended
                 </span>
               ) : (
@@ -164,7 +166,7 @@ export default function UserProfileModal({ user, onClose }) {
             </div>
 
             <p className="text-xs font-mono-tabular text-text-muted truncate">
-              {activeUser.username || `@${(activeUser.name || 'user').toLowerCase().replace(/\s+/g, '')}`}
+              {activeUser.username || `@${cleanHandleBase}`}
               {activeUser.role && (
                 <span className="ml-2 uppercase text-[10px] font-bold px-1.5 py-0.5 rounded bg-subtle text-text-secondary border border-border-subtle">
                   {activeUser.role}
@@ -187,12 +189,16 @@ export default function UserProfileModal({ user, onClose }) {
             <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-text-muted flex items-center gap-1">
               <Mail size={12} /> Email Address
             </span>
-            <a
-              href={`mailto:${activeUser.email}`}
-              className="font-mono-tabular font-medium text-text-primary hover:underline truncate block"
-            >
-              {activeUser.email || 'Not provided'}
-            </a>
+            {activeUser.email ? (
+              <a
+                href={`mailto:${activeUser.email}`}
+                className="font-mono-tabular font-medium text-text-primary hover:underline truncate block"
+              >
+                {activeUser.email}
+              </a>
+            ) : (
+              <span className="font-mono-tabular text-text-muted block">Not shared</span>
+            )}
           </div>
 
           <div className="p-3 rounded-xl border border-border-subtle bg-surface-sunken space-y-1">
@@ -200,7 +206,7 @@ export default function UserProfileModal({ user, onClose }) {
               <Phone size={12} /> WhatsApp / Phone
             </span>
             <p className="font-mono-tabular font-medium text-text-primary truncate">
-              {activeUser.phone || 'Not provided'}
+              {activeUser.phone || 'Not shared'}
             </p>
           </div>
         </div>
@@ -232,19 +238,23 @@ export default function UserProfileModal({ user, onClose }) {
               </span>
             </div>
 
-            <div>
-              <span className="text-[10px] text-text-muted block font-mono-tabular">ACADEMIC TENURE</span>
-              <span className="font-semibold text-text-primary font-mono-tabular block">
-                {activeUser.joiningYear || '2023'} &rarr; {activeUser.passingYear || '2027'}
-              </span>
-            </div>
+            {canViewPrivateMeta && (
+              <>
+                <div>
+                  <span className="text-[10px] text-text-muted block font-mono-tabular">ACADEMIC TENURE</span>
+                  <span className="font-semibold text-text-primary font-mono-tabular block">
+                    {activeUser.joiningYear || '2023'} &rarr; {activeUser.passingYear || '2027'}
+                  </span>
+                </div>
 
-            <div>
-              <span className="text-[10px] text-text-muted block font-mono-tabular">DATE OF BIRTH</span>
-              <span className="font-semibold text-text-primary font-mono-tabular block">
-                {activeUser.dob || 'Not provided'}
-              </span>
-            </div>
+                <div>
+                  <span className="text-[10px] text-text-muted block font-mono-tabular">DATE OF BIRTH</span>
+                  <span className="font-semibold text-text-primary font-mono-tabular block">
+                    {activeUser.dob || 'Not provided'}
+                  </span>
+                </div>
+              </>
+            )}
 
             {activeUser.interests && (
               <div className="col-span-full pt-1">
@@ -277,39 +287,11 @@ export default function UserProfileModal({ user, onClose }) {
                 href={activeUser.idCardLink}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-accent-ink text-text-on-dark hover:opacity-95 shadow-xs transition-opacity"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 transition-opacity"
               >
-                <span>Inspect Document Link</span>
+                <span>Inspect document link</span>
                 <ExternalLink size={12} />
               </a>
-            </div>
-          </div>
-        )}
-
-        {/* Marketplace Listings (if user is a seller) */}
-        {sellerListings.length > 0 && (
-          <div className="p-3.5 rounded-xl border border-border-subtle bg-surface-sunken space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <div className="flex items-center gap-1.5 text-text-primary">
-                <ShoppingBag size={14} className="text-accent-forest" />
-                <span>Active Marketplace Listings</span>
-              </div>
-              <span className="text-[10px] font-mono-tabular font-bold px-2 py-0.5 rounded-md bg-subtle text-text-secondary border border-border-subtle">
-                {sellerListings.length} {sellerListings.length === 1 ? 'item' : 'items'}
-              </span>
-            </div>
-            <div className="space-y-1.5 max-h-36 overflow-y-auto">
-              {sellerListings.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-2 rounded-lg border border-border-subtle bg-surface flex items-center justify-between text-xs"
-                >
-                  <span className="font-semibold text-text-primary truncate">{item.title}</span>
-                  <span className="font-mono-tabular font-bold text-accent-forest shrink-0 ml-2">
-                    {item.price}
-                  </span>
-                </div>
-              ))}
             </div>
           </div>
         )}
@@ -317,12 +299,12 @@ export default function UserProfileModal({ user, onClose }) {
         {/* Administrative Quick Actions (Only rendered if viewer is Admin or Owner) */}
         {isAdminOrOwner && (
           <div className="p-4 rounded-xl border border-border-strong bg-subtle/50 space-y-3">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-text-muted font-mono-tabular">
+            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.08em] text-text-secondary">
               <span className="flex items-center gap-1.5">
-                <Shield size={14} className="text-accent-amber" />
-                <span>Admin Moderation Controls</span>
+                <Shield size={14} />
+                <span>Admin moderation controls</span>
               </span>
-              <span className="text-[10px] text-text-muted lowercase">Role: {activeUser.role}</span>
+              <span className="text-[11px] text-text-secondary lowercase">Role: {activeUser.role}</span>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -333,10 +315,10 @@ export default function UserProfileModal({ user, onClose }) {
                   onClick={async () => {
                     if (adminVerifyUser) await adminVerifyUser(activeUser.id, 'verified');
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent-forest-bg text-accent-forest border border-border-pill-safe hover:opacity-90 cursor-pointer flex items-center gap-1.5 shadow-xs"
+                  className="min-h-[44px] px-4 rounded-lg text-xs font-semibold bg-accent-forest-bg text-accent-forest border border-border-strong hover:bg-surface-hover cursor-pointer flex items-center gap-1.5"
                 >
                   <Check size={13} />
-                  <span>Approve & Verify Account</span>
+                  <span>Approve &amp; verify</span>
                 </button>
               ) : (
                 <button
@@ -344,9 +326,9 @@ export default function UserProfileModal({ user, onClose }) {
                   onClick={async () => {
                     if (adminVerifyUser) await adminVerifyUser(activeUser.id, 'unverified');
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
                 >
-                  Reset Verification
+                  Reset verification
                 </button>
               )}
 
@@ -356,10 +338,10 @@ export default function UserProfileModal({ user, onClose }) {
                   onClick={async () => {
                     if (adminVerifyUser) await adminVerifyUser(activeUser.id, 'rejected');
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent-danger-bg text-accent-danger border border-border-pill-danger hover:opacity-90 cursor-pointer flex items-center gap-1.5"
+                  className="min-h-[44px] px-4 rounded-lg text-xs font-semibold bg-caution text-ink border border-ink hover:opacity-90 cursor-pointer flex items-center gap-1.5"
                 >
                   <X size={13} />
-                  <span>Reject Application</span>
+                  <span>Reject</span>
                 </button>
               )}
 
@@ -370,10 +352,10 @@ export default function UserProfileModal({ user, onClose }) {
                   onClick={async () => {
                     if (makeAdmin) await makeAdmin(activeUser.id);
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-primary cursor-pointer flex items-center gap-1"
+                  className="min-h-[44px] px-4 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-primary cursor-pointer flex items-center gap-1"
                 >
                   <Award size={13} />
-                  <span>Promote Admin</span>
+                  <span>Promote admin</span>
                 </button>
               )}
 
@@ -385,9 +367,9 @@ export default function UserProfileModal({ user, onClose }) {
                     onClick={async () => {
                       if (activateUser) await activateUser(activeUser.id);
                     }}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent-forest-bg text-accent-forest border border-border-pill-safe hover:opacity-90 cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-lg text-xs font-semibold bg-accent-forest-bg text-accent-forest border border-border-strong hover:bg-surface-hover cursor-pointer"
                   >
-                    Activate Account
+                    Activate account
                   </button>
                 ) : (
                   <button
@@ -395,9 +377,9 @@ export default function UserProfileModal({ user, onClose }) {
                     onClick={async () => {
                       if (suspendUser) await suspendUser(activeUser.id);
                     }}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-red-500 hover:bg-red-500/10 border border-red-500/30 cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-lg text-xs font-semibold bg-caution text-ink border border-ink hover:opacity-90 cursor-pointer"
                   >
-                    Suspend Account
+                    Suspend account
                   </button>
                 )
               )}
@@ -410,12 +392,13 @@ export default function UserProfileModal({ user, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl text-xs font-bold bg-accent-ink text-text-on-dark hover:opacity-95 transition-all cursor-pointer shadow-xs"
+            className="min-h-[44px] px-5 rounded-full text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 transition-opacity cursor-pointer"
           >
             Done
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import CourseCover from './CourseCover';
 import { useDatabase } from '../../context/DatabaseContext';
 import {
   Play,
@@ -35,7 +36,7 @@ import {
   Star
 } from 'lucide-react';
 import { calculateAttendanceMetrics, getLiveAttendanceSummary } from '../../utils/attendanceMath';
-import { DEFAULT_ROUTINE, formatLocalDate } from '../AttendanceTracker';
+import { DEFAULT_ROUTINE, formatLocalDate, removeStarterRoutineItems } from '../AttendanceTracker';
 import {
   getWorkspaceFolders,
   saveWorkspaceFolders,
@@ -44,6 +45,7 @@ import {
   setAcademicSemestersCount
 } from '../../utils/workspaceFolders';
 import { resolveCourseBanner, resolveCourseLectureCount } from '../../utils/courseMetadata';
+import { ensureGuestAttendanceDemo } from '../../utils/guestAttendanceDemo';
 
 export default function MyLearningView({
   setCurrentView,
@@ -61,6 +63,7 @@ export default function MyLearningView({
   } = useDatabase();
 
   const userId = currentUser?.id || 'guest';
+  const guestDemo = useMemo(() => userId === 'guest' ? ensureGuestAttendanceDemo() : null, [userId]);
 
   // Enrolled subjects & courses from DB
   const enrolledSubjectCourses = useMemo(() => {
@@ -87,7 +90,6 @@ export default function MyLearningView({
             author: pl.author || 'Faculty',
             videoCount: vCount,
             thumbnailUrl: thumb,
-            progress: 35
           });
         }
       });
@@ -104,7 +106,6 @@ export default function MyLearningView({
           author: c.creatorName || 'Instructor',
           videoCount: resolveCourseLectureCount(c),
           thumbnailUrl: resolveCourseBanner(c),
-          progress: 40
         });
       }
     });
@@ -128,48 +129,20 @@ export default function MyLearningView({
     return () => window.removeEventListener('learnopia_last_played_updated', handleLastPlayed);
   }, []);
 
-  // Continue Learning Hero Item
+  // Continue course only when a real last-opened course exists (never fabricate history).
   const activeHero = useMemo(() => {
     if (lastPlayedState && (lastPlayedState.playlistId || lastPlayedState.courseId)) {
       return {
         id: lastPlayedState.playlistId || lastPlayedState.courseId,
-        title: lastPlayedState.playlistTitle || lastPlayedState.courseTitle || 'University Study Track',
-        moduleTitle: lastPlayedState.videoTitle || 'Lecture 1: Core Fundamentals',
+        title: lastPlayedState.playlistTitle || lastPlayedState.courseTitle || 'Course playlist',
+        moduleTitle: lastPlayedState.videoTitle || 'Selected lecture',
         videoIndex: lastPlayedState.videoIndex || 0,
-        thumbnail:
-          lastPlayedState.thumbnail ||
-          lastPlayedState.videoThumbnail ||
-          'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=900&q=80',
-        progress: lastPlayedState.progress || 35,
-        duration: lastPlayedState.duration || '42m'
+        thumbnail: lastPlayedState.thumbnail || lastPlayedState.videoThumbnail || null,
       };
     }
 
-    if (enrolledSubjectCourses.length > 0) {
-      const first = enrolledSubjectCourses[0];
-      return {
-        id: first.id,
-        title: first.title,
-        moduleTitle: `${first.subjectTitle} • Lecture Series`,
-        videoIndex: 0,
-        thumbnail:
-          first.thumbnailUrl ||
-          'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=900&q=80',
-        progress: 25,
-        duration: `${first.videoCount} lectures`
-      };
-    }
-
-    return {
-      id: 'pl-1',
-      title: 'Engineering Mathematics I: Calculus & Linear Systems',
-      moduleTitle: 'Lecture 1: Limits, Continuity & Series Expansions',
-      videoIndex: 0,
-      thumbnail: 'https://images.unsplash.com/photo-1516116216624-53e697fedbea?auto=format&fit=crop&w=900&q=80',
-      progress: 60,
-      duration: '14h 20m'
-    };
-  }, [lastPlayed, enrolledSubjectCourses]);
+    return null;
+  }, [lastPlayedState]);
 
   const handleResumeHero = () => {
     if (setSelectedPlaylistId) setSelectedPlaylistId(activeHero.id);
@@ -210,7 +183,7 @@ export default function MyLearningView({
               if (st === 'attended') {
                 calcAttended++;
                 calcTotal++;
-              } else if (st === 'absent' || st === 'bunked') {
+              } else if (st === 'absent' || st === 'bunked' || st === 'massbunk') {
                 calcTotal++;
               }
             });
@@ -238,14 +211,9 @@ export default function MyLearningView({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
-          const merged = { ...DEFAULT_ROUTINE, ...parsed };
-          ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].forEach((day) => {
-            if ((!merged[day] || merged[day].length === 0) && DEFAULT_ROUTINE[day]?.length > 0) {
-              merged[day] = DEFAULT_ROUTINE[day];
-            }
-          });
-          const hasClasses = Object.values(merged).some(arr => Array.isArray(arr) && arr.length > 0);
-          if (hasClasses) return merged;
+          const cleaned = removeStarterRoutineItems(parsed);
+          localStorage.setItem(`learnopia_attendance_routine_${userId}`, JSON.stringify(cleaned));
+          return cleaned;
         }
       }
       if (userId !== 'guest') {
@@ -253,19 +221,14 @@ export default function MyLearningView({
         if (guestSaved) {
           const parsed = JSON.parse(guestSaved);
           if (parsed && typeof parsed === 'object') {
-            const merged = { ...DEFAULT_ROUTINE, ...parsed };
-            ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].forEach((day) => {
-              if ((!merged[day] || merged[day].length === 0) && DEFAULT_ROUTINE[day]?.length > 0) {
-                merged[day] = DEFAULT_ROUTINE[day];
-              }
-            });
-            const hasClasses = Object.values(merged).some(arr => Array.isArray(arr) && arr.length > 0);
-            if (hasClasses) return merged;
+          const cleaned = removeStarterRoutineItems(parsed);
+          localStorage.setItem('learnopia_attendance_routine_guest', JSON.stringify(cleaned));
+          return cleaned;
           }
         }
       }
     } catch {}
-    return DEFAULT_ROUTINE;
+    return guestDemo?.routine || DEFAULT_ROUTINE;
   });
 
   useEffect(() => {
@@ -275,17 +238,10 @@ export default function MyLearningView({
         if (saved) {
           const parsed = JSON.parse(saved);
           if (parsed && typeof parsed === 'object') {
-            const merged = { ...DEFAULT_ROUTINE, ...parsed };
-            ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].forEach((day) => {
-              if ((!merged[day] || merged[day].length === 0) && DEFAULT_ROUTINE[day]?.length > 0) {
-                merged[day] = DEFAULT_ROUTINE[day];
-              }
-            });
-            const hasClasses = Object.values(merged).some(arr => Array.isArray(arr) && arr.length > 0);
-            if (hasClasses) {
-              setUserRoutine(merged);
-              return;
-            }
+            const cleaned = removeStarterRoutineItems(parsed);
+            localStorage.setItem(`learnopia_attendance_routine_${userId}`, JSON.stringify(cleaned));
+            setUserRoutine(cleaned);
+            return;
           }
         }
       } catch {}
@@ -294,7 +250,7 @@ export default function MyLearningView({
 
     const handleRoutineEvent = (e) => {
       if (e?.detail?.routine) {
-        setUserRoutine(e.detail.routine);
+        setUserRoutine(removeStarterRoutineItems(e.detail.routine));
       } else {
         syncRoutine();
       }
@@ -313,12 +269,7 @@ export default function MyLearningView({
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDay = days[new Date().getDay()];
     const activeSchedule = userRoutine || DEFAULT_ROUTINE;
-    let rawClasses = activeSchedule ? activeSchedule[currentDay] || [] : [];
-
-    // Fallback to DEFAULT_ROUTINE for today if schedule is empty but default has classes
-    if ((!rawClasses || rawClasses.length === 0) && DEFAULT_ROUTINE[currentDay]?.length > 0) {
-      rawClasses = DEFAULT_ROUTINE[currentDay];
-    }
+    const rawClasses = activeSchedule ? activeSchedule[currentDay] || [] : [];
 
     // Check today's marked status in attendance logs
     let todayLogMap = {};
@@ -543,6 +494,12 @@ export default function MyLearningView({
     const listMatch = itemUrl.match(/[?&]list=([^#&]+)/);
     if (listMatch && listMatch[1]) {
       newItem.playlistId = listMatch[1];
+      const playlistId = listMatch[1];
+      const playlist = (subjects || []).flatMap((subject) => subject.playlists || []).find((entry) => entry.id === playlistId || entry.playlistId === playlistId || entry.youtubePlaylistId === playlistId || String(entry.id || '').replace(/^pl-/, '') === playlistId);
+      const course = (courses || []).find((entry) => entry.id === playlistId || entry.playlistId === playlistId || entry.youtubePlaylistId === playlistId || entry.youtube_playlist_id === playlistId || String(entry.id || '').replace(/^pl-/, '') === playlistId);
+      const catalogEntry = playlist || course;
+      const videoId = (itemUrl.match(/[?&]v=([^&#]+)/) || [])[1];
+      newItem.thumbnailUrl = catalogEntry ? resolveCourseBanner(catalogEntry) : (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '');
     }
 
     if (publishPublicly && typeof addStandaloneResource === 'function') {
@@ -603,6 +560,19 @@ export default function MyLearningView({
     }
   };
 
+  const getFolderItemThumbnail = (item) => {
+    if (item.thumbnailUrl) return item.thumbnailUrl;
+    const playlistId = item.playlistId || (item.url?.match(/[?&]list=([^#&]+)/) || [])[1];
+    if (playlistId) {
+      const playlist = (subjects || []).flatMap((subject) => subject.playlists || []).find((entry) => entry.id === playlistId || entry.playlistId === playlistId || entry.youtubePlaylistId === playlistId || String(entry.id || '').replace(/^pl-/, '') === playlistId);
+      const course = (courses || []).find((entry) => entry.id === playlistId || entry.playlistId === playlistId || entry.youtubePlaylistId === playlistId || entry.youtube_playlist_id === playlistId || String(entry.id || '').replace(/^pl-/, '') === playlistId);
+      const catalogEntry = playlist || course;
+      if (catalogEntry) return resolveCourseBanner(catalogEntry);
+    }
+    const videoId = (item.url?.match(/[?&]v=([^&#]+)/) || [])[1];
+    return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
+  };
+
   const handleCopyLink = (url) => {
     if (!url) return;
     navigator.clipboard.writeText(url);
@@ -611,71 +581,72 @@ export default function MyLearningView({
   };
 
   return (
-    <div className="w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 space-y-5 animate-fade-in">
+    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-5 lg:px-6 pt-6 pb-16 space-y-10 animate-fade-in">
       {/* Toast Notice */}
       {folderNotice && (
-        <div className="fixed top-20 right-6 z-50 px-4 py-2.5 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark shadow-modal animate-bounce-short">
+        <div
+          role="status"
+          className="fixed bottom-20 lg:bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border border-border-strong text-sm font-medium bg-accent-ink text-text-on-dark"
+        >
           {folderNotice}
         </div>
       )}
 
       {/* =================================================================
-          VIEW CONDITION 1: FULL-SCREEN FILE EXPLORER VIEW
+          VIEW CONDITION 1: FULL-SCREEN FILE EXPLORER VIEW (OPEN, NO BOX-IN-BOX)
       ================================================================= */}
       {activeRootFolderId && activeRootFolder ? (
-        <div className="w-full space-y-6">
-          {/* Top Header & Breadcrumb Toolbar */}
-          <div className="rounded-xl border border-border-subtle bg-surface p-4 sm:p-5 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                {/* Breadcrumb Navigation Trail */}
-                <nav className="flex items-center gap-1.5 text-xs font-mono-tabular overflow-x-auto py-1">
-                  <button
-                    onClick={() => {
-                      setActiveRootFolderId(null);
-                      setSubfolderPath([]);
-                    }}
-                    className="text-text-muted hover:text-text-primary transition-colors cursor-pointer font-medium"
-                  >
-                    Workspace
-                  </button>
+        <div className="w-full space-y-8">
+          {/* Open Header & Breadcrumb Toolbar */}
+          <div className="pb-5 border-b border-border-subtle space-y-4">
+            <nav aria-label="Folder breadcrumbs" className="flex items-center gap-1.5 text-sm overflow-x-auto py-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRootFolderId(null);
+                  setSubfolderPath([]);
+                }}
+                className="text-text-secondary hover:text-text-primary transition-colors cursor-pointer font-medium px-1.5 py-1 rounded-md"
+              >
+                Study
+              </button>
 
-                  <ChevronRight size={12} className="text-text-muted shrink-0" />
+              <ChevronRight size={14} className="text-text-muted shrink-0" />
 
+              <button
+                type="button"
+                onClick={() => setSubfolderPath([])}
+                className={`transition-colors cursor-pointer px-1.5 py-1 rounded-md ${
+                  subfolderPath.length === 0
+                    ? 'text-text-primary font-semibold'
+                    : 'text-text-secondary hover:text-text-primary font-medium'
+                }`}
+              >
+                {activeRootFolder.title}
+              </button>
+
+              {currentPathDetails.map((crumb, idx) => (
+                <React.Fragment key={crumb.id}>
+                  <ChevronRight size={14} className="text-text-muted shrink-0" />
                   <button
-                    onClick={() => setSubfolderPath([])}
-                    className={`transition-colors cursor-pointer ${
-                      subfolderPath.length === 0
-                        ? 'text-text-primary font-bold'
-                        : 'text-text-muted hover:text-text-primary font-medium'
+                    type="button"
+                    onClick={() => setSubfolderPath(subfolderPath.slice(0, idx + 1))}
+                    className={`transition-colors cursor-pointer px-1.5 py-1 rounded-md ${
+                      idx === currentPathDetails.length - 1
+                        ? 'text-text-primary font-semibold'
+                        : 'text-text-secondary hover:text-text-primary font-medium'
                     }`}
                   >
-                    {activeRootFolder.title}
+                    {crumb.title}
                   </button>
+                </React.Fragment>
+              ))}
+            </nav>
 
-                  {currentPathDetails.map((crumb, idx) => (
-                    <React.Fragment key={crumb.id}>
-                      <ChevronRight size={12} className="text-text-muted shrink-0" />
-                      <button
-                        onClick={() => setSubfolderPath(subfolderPath.slice(0, idx + 1))}
-                        className={`transition-colors cursor-pointer ${
-                          idx === currentPathDetails.length - 1
-                            ? 'text-text-primary font-bold'
-                            : 'text-text-muted hover:text-text-primary font-medium'
-                        }`}
-                      >
-                        {crumb.title}
-                      </button>
-                    </React.Fragment>
-                  ))}
-                </nav>
-              </div>
-            </div>
-
-            {/* Current Folder Heading Banner with Action Buttons */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-subtle flex items-center justify-center text-text-primary border border-border-subtle shadow-2xs">
+            {/* Current Folder Heading & Actions */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-surface-sunken flex items-center justify-center text-text-primary shrink-0">
                   {activeRootFolder.id === 'academic' ? (
                     <GraduationCap size={20} />
                   ) : activeRootFolder.id === 'document' ? (
@@ -687,157 +658,153 @@ export default function MyLearningView({
                   )}
                 </div>
                 <div>
-                  <h2 className="text-base sm:text-lg font-bold text-text-primary tracking-tight">
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal text-text-primary tracking-tight">
                     {activeNode?.title}
-                  </h2>
-                  <span className="text-[11px] font-mono-tabular text-text-muted">
+                  </h1>
+                  <p className="text-sm text-text-muted mt-0.5">
                     {activeRootFolder.id === 'links'
-                      ? `${filteredItems.length} Saved Links`
+                      ? `${filteredItems.length} saved ${filteredItems.length === 1 ? 'link' : 'links'}`
                       : activeRootFolder.id === 'academic' && subfolderPath.length === 0
-                      ? `${filteredSubfolders.length} Semesters`
+                      ? `${filteredSubfolders.length} ${filteredSubfolders.length === 1 ? 'semester' : 'semesters'}`
                       : subfolderPath.length === 0
-                      ? `${filteredSubfolders.length} Subfolders • ${filteredItems.length} Items`
-                      : `${filteredItems.length} Items`}
-                  </span>
+                      ? `${filteredSubfolders.length} ${filteredSubfolders.length === 1 ? 'subfolder' : 'subfolders'} • ${filteredItems.length} ${filteredItems.length === 1 ? 'item' : 'items'}`
+                      : `${filteredItems.length} ${filteredItems.length === 1 ? 'item' : 'items'}`}
+                  </p>
                 </div>
               </div>
 
-              {/* Action Buttons: Semesters Count / Subfolder / Item */}
-              <div className="flex items-center gap-2">
-                {/* Academic Root: Degree Semesters Count Selector */}
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2.5">
                 {activeRootFolder.id === 'academic' && subfolderPath.length === 0 && (
-                  <div className="flex items-center gap-1.5 bg-subtle px-2.5 py-1.5 rounded-lg border border-border-subtle">
-                    <span className="text-xs font-medium text-text-muted">Semesters:</span>
+                  <label className="flex items-center gap-2 bg-surface-sunken px-3 h-10 rounded-xl text-sm text-text-secondary">
+                    <span>Semesters:</span>
                     <select
                       value={filteredSubfolders.length || 8}
                       onChange={handleSemesterCountChange}
-                      className="bg-transparent text-xs font-bold text-text-primary focus:outline-none cursor-pointer"
-                      title="Set number of semesters in your degree program"
+                      className="bg-transparent text-sm font-semibold text-text-primary focus:outline-none cursor-pointer"
+                      aria-label="Number of semesters in degree program"
                     >
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(num => (
                         <option key={num} value={num} className="bg-surface text-text-primary">
-                          {num} Semesters
+                          {num}
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </label>
                 )}
 
-                {/* Subfolders can only be created at root level of Docs and Personal (max 1 level depth) */}
                 {subfolderPath.length === 0 && (activeRootFolder.id === 'document' || activeRootFolder.id === 'personal') && (
                   <button
+                    type="button"
                     onClick={() => setInlineAddType(prev => prev === 'subfolder' ? null : 'subfolder')}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors ${
+                    className={`px-4 h-10 rounded-xl border text-sm font-medium flex items-center gap-2 cursor-pointer transition-colors ${
                       inlineAddType === 'subfolder'
                         ? 'bg-accent-ink text-text-on-dark border-accent-ink'
                         : 'border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
                     }`}
-                    title="Create new subfolder in this section"
                   >
-                    <FolderPlus size={13} />
-                    <span>Subfolder</span>
+                    <FolderPlus size={15} />
+                    <span>New subfolder</span>
                   </button>
                 )}
 
-                {/* Items can be added anywhere EXCEPT root of Academic (must save into a Semester) */}
                 {!(activeRootFolder.id === 'academic' && subfolderPath.length === 0) && (
                   <button
+                    type="button"
                     onClick={() => setInlineAddType(prev => prev === 'item' ? null : 'item')}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors ${
-                      inlineAddType === 'item'
-                        ? 'bg-accent-ink text-text-on-dark border-accent-ink'
-                        : 'bg-accent-ink text-text-on-dark hover:opacity-95'
-                    }`}
-                    title="Add resource in this section"
+                    className="px-4 h-10 rounded-xl text-sm font-medium bg-accent-ink text-text-on-dark hover:opacity-90 flex items-center gap-2 cursor-pointer transition-opacity"
                   >
-                    <Plus size={13} />
-                    <span>{activeRootFolder.id === 'links' ? 'Add Link' : 'Item'}</span>
+                    <Plus size={15} />
+                    <span>{activeRootFolder.id === 'links' ? 'Add link' : 'Add item'}</span>
                   </button>
                 )}
               </div>
             </div>
           </div>
 
-          {/* INLINE SECTION: CREATE NEW SUBFOLDER (Only allowed at root level of Docs and Personal) */}
+          {/* INLINE SECTION: CREATE NEW SUBFOLDER */}
           {inlineAddType === 'subfolder' && subfolderPath.length === 0 && (activeRootFolder.id === 'document' || activeRootFolder.id === 'personal') && (
-            <div className="rounded-xl border border-border-strong bg-surface p-4 sm:p-5 shadow-sm space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-                <div className="flex items-center gap-2 font-bold text-xs text-text-primary">
-                  <FolderPlus size={15} className="text-accent-forest" />
-                  <span>New Subfolder inside {activeNode?.title}</span>
+            <div className="rounded-xl border border-border-subtle bg-surface p-5 sm:p-6 space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+                <div className="flex items-center gap-2 font-semibold text-sm text-text-primary">
+                  <FolderPlus size={16} />
+                  <span>New subfolder in {activeNode?.title}</span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setInlineAddType(null)}
-                  className="p-1 rounded text-text-muted hover:text-text-primary cursor-pointer"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
+                  aria-label="Close subfolder form"
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateSubfolder} className="space-y-3">
+              <form onSubmit={handleCreateSubfolder} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
-                    Subfolder Name
+                  <label htmlFor="new-subfolder-name" className="block text-sm font-medium text-text-secondary mb-1.5">
+                    Subfolder name
                   </label>
                   <input
+                    id="new-subfolder-name"
                     type="text"
                     required
-                    placeholder="e.g. Unit 2: Quantum Physics, Lab Assignments, Cheat Sheets"
+                    placeholder="e.g. Unit 2: Quantum Physics, Lab Assignments"
                     value={newSubfolderName}
                     onChange={(e) => setNewSubfolderName(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none"
+                    className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface focus:border-border-strong focus:outline-none"
                     autoFocus
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
-                    Folder Visibility
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <span className="block text-sm font-medium text-text-secondary mb-1.5">
+                    Visibility
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={() => setSubfolderIsPublic(true)}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                      className={`flex items-center gap-2 px-3.5 h-11 rounded-xl border text-sm cursor-pointer transition-colors ${
                         subfolderIsPublic
-                          ? 'border-accent-forest bg-accent-forest/10 text-accent-forest font-semibold'
-                          : 'border-border-subtle bg-canvas text-text-muted hover:text-text-primary'
+                          ? 'border-border-strong bg-surface text-text-primary font-semibold'
+                          : 'border-border-subtle bg-transparent text-text-secondary hover:text-text-primary'
                       }`}
                     >
-                      <Globe size={13} />
-                      <span className="text-left">Public (Campus)</span>
+                      <Globe size={15} />
+                      <span>Public (Campus)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSubfolderIsPublic(false)}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                      className={`flex items-center gap-2 px-3.5 h-11 rounded-xl border text-sm cursor-pointer transition-colors ${
                         !subfolderIsPublic
-                          ? 'border-accent-ink bg-surface-hover text-text-primary font-semibold'
-                          : 'border-border-subtle bg-canvas text-text-muted hover:text-text-primary'
+                          ? 'border-border-strong bg-surface text-text-primary font-semibold'
+                          : 'border-border-subtle bg-transparent text-text-secondary hover:text-text-primary'
                       }`}
                     >
-                      <Lock size={13} />
-                      <span className="text-left">Private (Workspace)</span>
+                      <Lock size={15} />
+                      <span>Private (Only me)</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-2 border-t border-border-subtle">
+                <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-border-subtle">
                   <button
                     type="button"
                     onClick={() => {
                       setInlineAddType(null);
                       setNewSubfolderName('');
                     }}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
+                    className="px-4 h-10 rounded-xl text-sm font-medium hover:bg-surface-hover text-text-secondary cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs"
+                    className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
                   >
-                    Create Subfolder
+                    Create subfolder
                   </button>
                 </div>
               </form>
@@ -846,59 +813,64 @@ export default function MyLearningView({
 
           {/* INLINE SECTION: ADD ITEM / RESOURCE */}
           {inlineAddType === 'item' && (
-            <div className="rounded-xl border border-border-strong bg-surface p-4 sm:p-5 shadow-sm space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-                <div className="flex items-center gap-2 font-bold text-xs text-text-primary">
-                  <Plus size={15} className="text-accent-forest" />
-                  <span>Add Resource to {activeNode?.title}</span>
+            <div className="rounded-xl border border-border-subtle bg-surface p-5 sm:p-6 space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+                <div className="flex items-center gap-2 font-semibold text-sm text-text-primary">
+                  <Plus size={16} />
+                  <span>Add resource to {activeNode?.title}</span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setInlineAddType(null)}
-                  className="p-1 rounded text-text-muted hover:text-text-primary cursor-pointer"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
+                  aria-label="Close add resource form"
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               </div>
 
-              <form onSubmit={handleAddItemToFolder} className="space-y-3.5">
+              <form onSubmit={handleAddItemToFolder} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
-                    Title / Subject Name
+                  <label htmlFor="folder-item-title" className="block text-sm font-medium text-text-secondary mb-1.5">
+                    Title or subject name
                   </label>
                   <input
+                    id="folder-item-title"
                     type="text"
                     required
-                    placeholder="e.g. Operating Systems Lecture Series or DSA Master Notes"
+                    placeholder="e.g. Operating Systems Lecture Series"
                     value={itemTitle}
                     onChange={(e) => setItemTitle(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none"
+                    className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface focus:border-border-strong focus:outline-none"
                     autoFocus
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
-                    Resource URL / Link
+                  <label htmlFor="folder-item-url" className="block text-sm font-medium text-text-secondary mb-1.5">
+                    Resource URL
                   </label>
                   <input
+                    id="folder-item-url"
                     type="url"
                     required
                     placeholder="https://www.youtube.com/playlist?list=... or https://..."
                     value={itemUrl}
                     onChange={(e) => setItemUrl(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg border border-border-strong text-xs sm:text-sm bg-canvas focus:outline-none"
+                    className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface focus:border-border-strong focus:outline-none"
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-xs font-semibold text-text-secondary mb-1">
-                      Resource Type
+                    <label htmlFor="folder-item-type" className="block text-sm font-medium text-text-secondary mb-1.5">
+                      Resource type
                     </label>
                     <select
+                      id="folder-item-type"
                       value={itemType}
                       onChange={(e) => setItemType(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-border-strong text-xs bg-canvas text-text-primary focus:outline-none"
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface text-text-primary focus:border-border-strong focus:outline-none"
                     >
                       <option value="playlist">YouTube Video / Playlist</option>
                       <option value="document">Document / PDF Note</option>
@@ -908,59 +880,60 @@ export default function MyLearningView({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-text-secondary mb-1">
-                      Author / Professor Credits
+                    <label htmlFor="folder-item-author" className="block text-sm font-medium text-text-secondary mb-1.5">
+                      Author or source <span className="text-text-muted font-normal">(optional)</span>
                     </label>
                     <input
+                      id="folder-item-author"
                       type="text"
                       placeholder="e.g. NPTEL / MIT OpenCourseWare"
                       value={itemAuthor}
                       onChange={(e) => setItemAuthor(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-lg border border-border-strong text-xs bg-canvas focus:outline-none"
+                      className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface focus:border-border-strong focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">
-                    Visibility & Academic Sharing
-                  </label>
+                  <span className="block text-sm font-medium text-text-secondary mb-1.5">
+                    Visibility
+                  </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={() => setPublishPublicly(true)}
-                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-colors ${
                         publishPublicly
-                          ? 'border-accent-forest bg-accent-forest/10 text-accent-forest font-semibold'
-                          : 'border-border-subtle bg-canvas text-text-muted hover:text-text-primary'
+                          ? 'border-border-strong bg-surface text-text-primary font-semibold'
+                          : 'border-border-subtle bg-transparent text-text-secondary hover:text-text-primary'
                       }`}
                     >
-                      <Globe size={15} className="shrink-0 text-accent-forest" />
+                      <Globe size={16} className="shrink-0" />
                       <div className="text-left">
-                        <div className="font-semibold text-text-primary">Public (Default)</div>
-                        <div className="text-[10px] text-text-muted">Available to all scholars across campus</div>
+                        <div>Public (Campus)</div>
+                        <div className="text-xs text-text-muted font-normal">Shared with students on Learnopia</div>
                       </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setPublishPublicly(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-colors ${
                         !publishPublicly
-                          ? 'border-accent-ink bg-surface-hover text-text-primary font-semibold'
-                          : 'border-border-subtle bg-canvas text-text-muted hover:text-text-primary'
+                          ? 'border-border-strong bg-surface text-text-primary font-semibold'
+                          : 'border-border-subtle bg-transparent text-text-secondary hover:text-text-primary'
                       }`}
                     >
-                      <Lock size={15} className="shrink-0 text-text-secondary" />
+                      <Lock size={16} className="shrink-0" />
                       <div className="text-left">
-                        <div className="font-semibold text-text-primary">Private</div>
-                        <div className="text-[10px] text-text-muted">Only visible in your personal folder</div>
+                        <div>Private</div>
+                        <div className="text-xs text-text-muted font-normal">Only visible in your workspace</div>
                       </div>
                     </button>
                   </div>
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-2 border-t border-border-subtle">
+                <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-border-subtle">
                   <button
                     type="button"
                     onClick={() => {
@@ -969,36 +942,34 @@ export default function MyLearningView({
                       setItemUrl('');
                       setItemAuthor('');
                     }}
-                    className="px-4 py-2 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
+                    className="px-4 h-10 rounded-xl text-sm font-medium hover:bg-surface-hover text-text-secondary cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs"
+                    className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
                   >
-                    Save to Folder
+                    Save to folder
                   </button>
                 </div>
               </form>
             </div>
           )}
 
-          {/* Section 1: Subfolders Grid (Academic Semesters, Docs Subfolders, Personal Subfolders) */}
+          {/* Section 1: Subfolders / Semesters List (Clean Semantic Rows, Zero Box-in-Box) */}
           {filteredSubfolders.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between pb-1">
-                <h3 className="text-xs font-mono-tabular font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
-                  <FolderOpen size={14} className="text-text-primary" />
-                  <span>
-                    {activeRootFolder.id === 'academic' && subfolderPath.length === 0
-                      ? `Semesters (${filteredSubfolders.length})`
-                      : `Subfolders (${filteredSubfolders.length})`}
-                  </span>
-                </h3>
-              </div>
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-text-secondary flex items-center gap-2">
+                <FolderOpen size={15} className="text-text-primary" />
+                <span>
+                  {activeRootFolder.id === 'academic' && subfolderPath.length === 0
+                    ? `Semesters (${filteredSubfolders.length})`
+                    : `Subfolders (${filteredSubfolders.length})`}
+                </span>
+              </h2>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="space-y-2">
                 {filteredSubfolders.map((sf) => {
                   const isAcademic = activeRootFolder.id === 'academic';
                   const isPinned = isAcademic && sf.id === pinnedSemesterState;
@@ -1006,219 +977,217 @@ export default function MyLearningView({
                   return (
                     <div
                       key={sf.id}
-                      onClick={() => {
-                        setInlineAddType(null);
-                        setSubfolderPath(prev => [...prev, sf.id]);
-                      }}
-                      className={`p-3.5 sm:p-4 rounded-xl border bg-surface hover:bg-surface-hover/80 hover:border-border-strong transition-all cursor-pointer flex flex-col justify-between group shadow-xs space-y-2.5 active:scale-[0.99] relative ${
-                        isPinned
-                          ? 'border-amber-500/50 bg-amber-500/[0.03] ring-1 ring-amber-500/30'
-                          : 'border-border-subtle'
-                      }`}
+                      className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl bg-surface hover:bg-surface-hover transition-colors"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="w-8 h-8 rounded-lg bg-subtle flex items-center justify-center text-text-primary group-hover:bg-accent-ink group-hover:text-text-on-dark transition-colors">
-                          <Folder size={16} />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInlineAddType(null);
+                          setSubfolderPath(prev => [...prev, sf.id]);
+                        }}
+                        className="flex-1 min-w-0 flex items-center gap-3.5 text-left py-1 cursor-pointer group"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-surface-sunken flex items-center justify-center text-text-primary group-hover:bg-accent-ink group-hover:text-text-on-dark transition-colors shrink-0">
+                          <Folder size={17} />
                         </div>
-                        <div className="flex items-center gap-1">
-                          {/* Pin / Star Button for Academic Semesters */}
-                          {isAcademic && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handlePinSemester(sf.id, sf.title);
-                              }}
-                              className={`p-1.5 rounded-md cursor-pointer transition-colors ${
-                                isPinned
-                                  ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20'
-                                  : 'text-text-muted hover:text-text-primary hover:bg-subtle'
-                              }`}
-                              title={isPinned ? 'Current pinned semester' : 'Pin as current semester'}
-                            >
-                              <Pin size={13} className={isPinned ? 'fill-amber-500' : ''} />
-                            </button>
-                          )}
-
-                          {/* Delete button: strictly disallowed on Academic semesters and system folders */}
-                          {!sf.isSystem && !isAcademic && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteSubfolder(sf.id);
-                              }}
-                              className="p-1 text-text-muted hover:text-red-500 cursor-pointer transition-colors"
-                              title="Delete subfolder"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-xs sm:text-sm font-bold text-text-primary group-hover:text-accent-forest transition-colors truncate">
-                            {sf.title}
-                          </h4>
-                          {isPinned && (
-                            <span className="shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center gap-0.5">
-                              <Star size={8} className="fill-amber-500" /> Current
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[15px] font-medium text-text-primary truncate">
+                              {sf.title}
                             </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[10px] sm:text-[11px] font-mono-tabular text-text-muted">
-                            {(sf.items?.length || 0)} items
+                            {isPinned && (
+                              <span className="shrink-0 text-xs font-medium px-2 py-0.5 rounded-full bg-surface-sunken text-text-primary inline-flex items-center gap-1">
+                                <Star size={11} className="fill-current" /> Current
+                              </span>
+                            )}
+                            {sf.isPublic === false && (
+                              <Lock size={12} className="text-text-muted shrink-0" aria-label="Private subfolder" />
+                            )}
+                          </div>
+                          <span className="text-xs font-mono-tabular text-text-muted block mt-0.5">
+                            {(sf.items?.length || 0)} {(sf.items?.length || 0) === 1 ? 'item' : 'items'}
                           </span>
-                          {sf.isPublic === false ? (
-                            <span className="inline-flex items-center text-[9px] px-1 py-0.2 rounded bg-surface-hover text-text-muted border border-border-subtle" title="Private Subfolder">
-                              <Lock size={8} />
-                            </span>
-                          ) : null}
                         </div>
+                        <ChevronRight size={16} className="text-text-muted group-hover:text-text-primary shrink-0" />
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isAcademic && (
+                          <button
+                            type="button"
+                            onClick={() => handlePinSemester(sf.id, sf.title)}
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+                              isPinned
+                                ? 'text-text-primary bg-surface-sunken'
+                                : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
+                            }`}
+                            aria-label={isPinned ? `${sf.title} is pinned as current semester` : `Pin ${sf.title} as current semester`}
+                            title={isPinned ? 'Current semester' : 'Set as current semester'}
+                          >
+                            <Pin size={15} className={isPinned ? 'fill-current' : ''} />
+                          </button>
+                        )}
+
+                        {!sf.isSystem && !isAcademic && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubfolder(sf.id)}
+                            className="w-11 h-11 rounded-lg flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-hover cursor-pointer transition-colors"
+                            aria-label={`Delete ${sf.title}`}
+                            title="Delete subfolder"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Section 2: Items / Files List (if any) */}
+          {/* Section 2: Items / Files List (Hairline-Divided Open List) */}
           {filteredItems.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between pb-1">
-                <h3 className="text-xs font-mono-tabular font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
-                  <FileText size={14} className="text-text-primary" />
-                  <span>Resources & Items ({filteredItems.length})</span>
-                </h3>
-              </div>
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-text-secondary flex items-center gap-2">
+                <FileText size={15} className="text-text-primary" />
+                <span>Resources ({filteredItems.length})</span>
+              </h2>
 
-              <div className="rounded-xl border border-border-subtle bg-surface overflow-hidden shadow-sm divide-y divide-border-subtle">
-                {filteredItems.map((item) => (
+              <div className="space-y-2">
+                {filteredItems.map((item) => {
+                  const isPlaylistItem = item.type === 'playlist' || Boolean(item.playlistId);
+                  const thumbnailUrl = isPlaylistItem ? getFolderItemThumbnail(item) : '';
+                  return (
                   <div
                     key={item.id}
-                    className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-hover/60 transition-colors group"
+                    role={isPlaylistItem ? 'button' : undefined}
+                    tabIndex={isPlaylistItem ? 0 : undefined}
+                    onClick={isPlaylistItem ? () => handlePlayItem(item) : undefined}
+                    onKeyDown={isPlaylistItem ? (event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); handlePlayItem(item); } } : undefined}
+                    className={`py-3.5 px-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface hover:bg-surface-hover transition-colors ${isPlaylistItem ? 'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-ink' : ''}`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-lg bg-subtle flex items-center justify-center text-text-primary shrink-0 border border-border-subtle">
-                        {item.type === 'playlist' ? (
-                          <Play size={14} className="text-red-500 fill-red-500" />
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {thumbnailUrl ? (
+                        <img src={thumbnailUrl} alt="" loading="lazy" className="w-24 h-14 rounded-lg object-cover shrink-0" />
+                      ) : <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-text-primary shrink-0 ${isPlaylistItem ? 'bg-accent-plum-bg text-accent-plum' : 'bg-surface-sunken'}`}>
+                        {isPlaylistItem ? (
+                          <Play size={15} fill="currentColor" />
                         ) : item.type === 'source' ? (
-                          <Code2 size={14} className="text-indigo-500" />
+                          <Code2 size={15} />
                         ) : item.type === 'document' ? (
-                          <FileText size={14} className="text-amber-500" />
+                          <FileText size={15} />
                         ) : (
-                          <Link2 size={14} className="text-emerald-500" />
+                          <Link2 size={15} />
                         )}
-                      </div>
+                      </div>}
 
                       <div className="min-w-0">
-                        <h4 className="text-xs sm:text-sm font-bold text-text-primary truncate">
+                        <h3 className="text-[15px] font-medium text-text-primary truncate">
                           {item.title}
-                        </h4>
-                        <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-mono-tabular text-text-muted mt-0.5 flex-wrap">
+                        </h3>
+                        <div className="flex items-center gap-2 text-xs text-text-muted mt-0.5 flex-wrap">
                           <span>{item.author || 'University Resource'}</span>
                           <span>•</span>
                           <span>{item.count || (item.type === 'playlist' ? 'Video Series' : 'Resource')}</span>
-                          {item.isPublic === false ? (
-                            <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.5 rounded bg-surface-hover text-text-muted border border-border-subtle">
-                              <Lock size={9} /> Private
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.5 rounded bg-accent-forest/10 text-accent-forest font-medium">
-                              <Globe size={9} /> Public
-                            </span>
-                          )}
+                          <span>•</span>
+                          <span>{item.isPublic === false ? 'Private' : 'Public'}</span>
                           {item.date && (
                             <>
                               <span>•</span>
-                              <span>{item.date}</span>
+                              <span className="font-mono-tabular">{item.date}</span>
                             </>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Action Buttons */}
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
                       {item.type === 'playlist' || item.playlistId ? (
                         <button
-                          onClick={() => handlePlayItem(item)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark flex items-center gap-1.5 hover:opacity-95 cursor-pointer shadow-xs"
+                          type="button"
+                          onClick={(event) => { event.stopPropagation(); handlePlayItem(item); }}
+                          className="px-4 h-10 rounded-xl text-sm font-medium bg-accent-ink text-text-on-dark flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
                         >
-                          <Play size={11} fill="currentColor" />
-                          <span>Watch</span>
+                          <Play size={13} fill="currentColor" />
+                          <span>Open</span>
                         </button>
                       ) : item.url ? (
                         <a
                           href={item.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                          onClick={(event) => event.stopPropagation()}
+                          className="px-4 h-10 rounded-xl text-sm font-medium bg-surface-sunken hover:bg-surface-hover text-text-primary flex items-center gap-1.5 transition-colors"
                         >
                           <span>Open</span>
-                          <ExternalLink size={11} />
+                          <ExternalLink size={13} />
                         </a>
                       ) : null}
 
                       {item.url && (
                         <button
-                          onClick={() => handleCopyLink(item.url)}
-                          className="p-1.5 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                          type="button"
+                          onClick={(event) => { event.stopPropagation(); handleCopyLink(item.url); }}
+                          className="w-10 h-10 rounded-xl hover:bg-surface-hover text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors cursor-pointer"
+                          aria-label={`Copy link for ${item.title}`}
                           title="Copy resource URL"
                         >
-                          <Copy size={13} />
+                          <Copy size={15} />
                         </button>
                       )}
 
                       <button
-                        onClick={() => handleDeleteItem(item.id)}
-                        className="p-1.5 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-text-muted hover:text-red-500 transition-colors cursor-pointer"
+                        type="button"
+                        onClick={(event) => { event.stopPropagation(); handleDeleteItem(item.id); }}
+                        className="w-11 h-11 rounded-lg hover:bg-surface-hover text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors cursor-pointer"
+                        aria-label={`Remove ${item.title}`}
                         title="Remove from folder"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Section 3: Clean Empty State (When both empty) */}
+          {/* Section 3: Compact Empty State */}
           {filteredSubfolders.length === 0 && filteredItems.length === 0 && (
-            <div className="rounded-xl border border-dashed border-border-strong bg-surface/50 p-8 sm:p-12 text-center space-y-4">
-              <div className="w-12 h-12 rounded-lg bg-subtle flex items-center justify-center text-text-muted mx-auto border border-border-subtle">
-                <FolderOpen size={24} />
-              </div>
+            <div className="py-12 px-5 rounded-xl text-center space-y-4 bg-surface-sunken">
+              <FolderOpen size={28} className="text-text-muted mx-auto" />
               <div className="max-w-md mx-auto space-y-1">
-                <h4 className="text-sm font-bold text-text-primary">
-                  {subfolderPath.length === 0 ? 'This folder is currently empty' : `No items in ${activeNode?.title || 'this section'}`}
-                </h4>
-                <p className="text-xs text-text-secondary">
+                <h3 className="text-base font-semibold text-text-primary">
+                  {subfolderPath.length === 0 ? 'This folder is empty' : `No items in ${activeNode?.title || 'this folder'}`}
+                </h3>
+                <p className="text-sm text-text-secondary">
                   {subfolderPath.length === 0
-                    ? 'Organize your subjects by creating subfolders, or add resources directly.'
-                    : 'Add lecture playlists, course syllabus PDFs, or study notes to this subfolder.'}
+                    ? 'Create a subfolder or save links, playlists, and notes here.'
+                    : 'Add lecture playlists, course notes, or study links to this folder.'}
                 </p>
               </div>
-              <div className="flex items-center justify-center gap-2 pt-2">
+              <div className="flex items-center justify-center gap-2.5 pt-1">
                 {subfolderPath.length === 0 && (activeRootFolder?.id === 'document' || activeRootFolder?.id === 'personal') && (
                   <button
+                    type="button"
                     onClick={() => setInlineAddType('subfolder')}
-                    className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-4 h-10 rounded-xl text-sm font-medium border border-border-subtle bg-surface hover:bg-surface-hover text-text-primary flex items-center gap-1.5 cursor-pointer"
                   >
-                    <FolderPlus size={13} />
-                    <span>Subfolder</span>
+                    <FolderPlus size={15} />
+                    <span>New subfolder</span>
                   </button>
                 )}
                 {!(activeRootFolder?.id === 'academic' && subfolderPath.length === 0) && (
                   <button
+                    type="button"
                     onClick={() => setInlineAddType('item')}
-                    className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark flex items-center gap-1.5 hover:opacity-95 cursor-pointer shadow-xs"
+                    className="px-4 h-10 rounded-xl text-sm font-medium bg-accent-ink text-text-on-dark flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
                   >
-                    <Plus size={13} />
-                    <span>{activeRootFolder?.id === 'links' ? 'Add Link' : 'Item'}</span>
+                    <Plus size={15} />
+                    <span>{activeRootFolder?.id === 'links' ? 'Add link' : 'Add item'}</span>
                   </button>
                 )}
               </div>
@@ -1227,342 +1196,323 @@ export default function MyLearningView({
         </div>
       ) : (
         /* =================================================================
-            VIEW CONDITION 2: HOME DASHBOARD VIEW (DE-BOXED EDITORIAL ARCHITECTURE)
+            VIEW CONDITION 2: HOME DASHBOARD (MINIMALIST B&W, NO BOX-IN-BOX)
+            Order: Resume Study (1 focal surface) -> Today & Attendance (open 2-col split) -> Folders (flat semantic list)
         ================================================================= */
-        <div className="w-full space-y-6">
-          {/* 1. EDITORIAL ACTIVE STUDY BAR */}
-          <div
-            onClick={handleResumeHero}
-            className="rounded-2xl border border-border-subtle bg-surface hover:border-border-strong hover:shadow-md p-3.5 sm:p-5 transition-all cursor-pointer group relative overflow-hidden"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                {/* 16:9 Thumbnail Preview */}
-                <div className="relative w-28 sm:w-44 md:w-48 aspect-video rounded-xl overflow-hidden shrink-0 bg-black border border-border-subtle shadow-xs">
-                  <img
-                    src={activeHero.thumbnail}
-                    alt={activeHero.title}
-                    className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute inset-0 bg-black/25 flex items-center justify-center">
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-black/85 text-white shadow-md">
-                      <Play size={13} fill="#FFFFFF" className="ml-0.5" />
-                    </div>
-                  </div>
-                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono-tabular bg-black/85 text-white">
-                    {activeHero.duration}
-                  </span>
-                </div>
+        <div className="w-full space-y-10">
+          {/* 1. STUDY HEADER */}
+          <header className="space-y-2">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-text-secondary font-mono-tabular">
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+            </p>
+            <h1 className="text-[32px] sm:text-[38px] font-semibold tracking-[-0.03em] leading-[1.12] text-text-primary">
+              Dashboard
+            </h1>
+          </header>
 
-                {/* Module Details & Progress */}
-                <div className="min-w-0 flex-1">
+          {/* 2 & 3. ATTENDANCE AT A GLANCE -> TODAY'S CLASSES */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            {/* ATTENDANCE AT A GLANCE */}
+            <div className="lg:col-span-5 p-5 sm:p-6 rounded-2xl bg-ink text-white flex flex-col justify-between gap-5 shadow-sm">
+              <div>
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-accent-forest animate-pulse" />
-                    <span className="text-[10px] font-mono-tabular font-bold text-accent-forest uppercase tracking-wider">
-                      ACTIVE STUDY TRACK
-                    </span>
-                    <span className="hidden sm:inline text-[11px] text-text-muted font-mono-tabular">
-                      • {activeHero.progress}% Completed
-                    </span>
+                    <Calendar size={17} className="text-white/75" />
+                    <h2 className="text-base font-semibold text-white">
+                      Attendance at a glance
+                    </h2>
                   </div>
-
-                  <h3 className="text-sm sm:text-base font-bold text-text-primary truncate mt-1 group-hover:text-accent-forest transition-colors">
-                    {activeHero.title}
-                  </h3>
-                  <p className="text-xs text-text-secondary truncate mt-0.5">
-                    {activeHero.moduleTitle}
-                  </p>
-
-                  {/* Hairline Progress Track */}
-                  <div className="mt-2.5 flex items-center gap-2.5 max-w-md">
-                    <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-subtle">
-                      <div
-                        className="h-full rounded-full bg-accent-forest transition-all duration-300"
-                        style={{ width: `${activeHero.progress}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-mono-tabular text-text-muted font-bold shrink-0">
-                      {activeHero.progress}%
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Button */}
-              <div className="hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-accent-ink text-text-on-dark shrink-0 transition-transform group-hover:translate-x-0.5 shadow-xs">
-                <span>Resume Study</span>
-                <ArrowRight size={13} />
-              </div>
-            </div>
-          </div>
-
-          {/* 2. WORKSPACE DIRECTORY (OPEN SHELF - NO NESTED CONTAINER BOX) */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between px-0.5">
-              <div className="flex items-center gap-2">
-                <Folder size={15} className="text-text-primary" />
-                <h2 className="text-xs font-bold tracking-wider uppercase text-text-secondary font-mono-tabular">
-                  Workspace Directory
-                </h2>
-                <span className="text-[11px] font-mono-tabular text-text-muted">
-                  • 4 Core Hubs
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-text-muted">
-                <span>Program:</span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 font-bold flex items-center gap-1">
-                  <Star size={9} className="fill-amber-500" />
-                  {pinnedSemesterState ? `Sem ${pinnedSemesterState.replace('sem-', '')} Active` : 'Sem 1 Active'}
-                </span>
-              </div>
-            </div>
-
-            {/* 4 Multi-Gradient Tactical Tiles */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {folders.map((folder) => {
-                const config = {
-                  academic: {
-                    title: 'Academics',
-                    bgGradient: 'bg-gradient-to-br from-emerald-500/15 via-teal-500/[0.06] to-surface dark:from-emerald-950/40 dark:via-teal-950/15 dark:to-[#121212]',
-                    border: 'border-emerald-500/30 hover:border-emerald-500/60 border-t-2 border-t-emerald-500',
-                    iconBox: 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-                    icon: <GraduationCap size={18} />,
-                    subtitle: pinnedSemesterState
-                      ? `Sem ${pinnedSemesterState.replace('sem-', '')} (Pinned)`
-                      : `${folder.subfolders?.length || 8} Semesters`
-                  },
-                  document: {
-                    title: 'Docs',
-                    bgGradient: 'bg-gradient-to-br from-amber-500/15 via-orange-500/[0.06] to-surface dark:from-amber-950/40 dark:via-orange-950/15 dark:to-[#121212]',
-                    border: 'border-amber-500/30 hover:border-amber-500/60 border-t-2 border-t-amber-500',
-                    iconBox: 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30',
-                    icon: <FileText size={18} />,
-                    subtitle: `${(folder.subfolders?.length || 0) + (folder.items?.length || 0)} files`
-                  },
-                  links: {
-                    title: 'Links',
-                    bgGradient: 'bg-gradient-to-br from-sky-500/15 via-blue-500/[0.06] to-surface dark:from-sky-950/40 dark:via-blue-950/15 dark:to-[#121212]',
-                    border: 'border-sky-500/30 hover:border-sky-500/60 border-t-2 border-t-sky-500',
-                    iconBox: 'bg-sky-500/20 text-sky-600 dark:text-sky-400 border-sky-500/30',
-                    icon: <Link2 size={18} />,
-                    subtitle: `${folder.items?.length || 0} quick links`
-                  },
-                  personal: {
-                    title: 'Personal',
-                    bgGradient: 'bg-gradient-to-br from-purple-500/15 via-indigo-500/[0.06] to-surface dark:from-purple-950/40 dark:via-indigo-950/15 dark:to-[#121212]',
-                    border: 'border-purple-500/30 hover:border-purple-500/60 border-t-2 border-t-purple-500',
-                    iconBox: 'bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30',
-                    icon: <Lock size={18} />,
-                    subtitle: `${folder.items?.length || 0} private items`
-                  }
-                }[folder.id] || {
-                  title: folder.title,
-                  bgGradient: 'bg-surface hover:bg-surface-hover/80',
-                  border: 'border-border-subtle hover:border-border-strong',
-                  iconBox: 'bg-subtle text-text-primary border-border-subtle',
-                  icon: <Folder size={18} />,
-                  subtitle: `${folder.items?.length || 0} items`
-                };
-
-                return (
-                  <div
-                    key={folder.id}
-                    onClick={() => {
-                      setActiveRootFolderId(folder.id);
-                      setSubfolderPath([]);
-                    }}
-                    className={`p-3.5 sm:p-4 rounded-xl border ${config.bgGradient} ${config.border} transition-all cursor-pointer flex items-center gap-3 group shadow-xs hover:shadow-md active:scale-[0.98] min-h-[72px] relative overflow-hidden`}
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('attendance')}
+                    className="min-h-[44px] px-2 text-sm font-medium text-white underline underline-offset-4 hover:text-white/75 cursor-pointer"
                   >
-                    {/* Icon on the left */}
-                    <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border ${config.iconBox} flex items-center justify-center transition-transform group-hover:scale-105 shadow-2xs shrink-0`}>
-                      {config.icon}
-                    </div>
+                    Open tracker
+                  </button>
+                </div>
 
-                    {/* Single-word text and subtitle attached directly beside icon */}
-                    <div className="min-w-0 flex-1 text-left">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-xs sm:text-sm font-bold text-text-primary group-hover:text-accent-forest transition-colors truncate">
-                          {config.title}
-                        </h3>
-                        {folder.id === 'academic' && pinnedSemesterState && (
-                          <span className="text-amber-500 inline-flex items-center" title="Current Pinned Semester">
-                            <Star size={10} className="fill-amber-500" />
-                          </span>
-                        )}
-                        {folder.id === 'personal' && (
-                          <span className="text-text-muted inline-flex items-center opacity-60" title="Private Vault">
-                            <Lock size={10} />
-                          </span>
-                        )}
+                {attendanceMetrics.total > 0 ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 mt-4 flex-wrap">
+                      <div className="flex items-baseline gap-2.5">
+                        <span className="text-[38px] font-semibold tracking-[-0.03em] leading-none font-mono-tabular text-white">
+                          {attendanceMetrics.percentage}%
+                        </span>
+                        <span className="text-sm text-white/75 font-mono-tabular">
+                          {attendanceMetrics.attended} / {attendanceMetrics.total} classes (75% target)
+                        </span>
                       </div>
-                      <span className="text-[10px] sm:text-[11px] font-mono-tabular text-text-muted block truncate mt-0.5">
-                        {config.subtitle}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                          attendanceMetrics.isSafe
+                            ? 'border-white/30 bg-white text-accent-forest'
+                            : 'border-ink bg-caution text-ink'
+                        }`}
+                      >
+                        {attendanceMetrics.isSafe ? 'On target' : 'Below target'}
                       </span>
                     </div>
+
+                    <div className="mt-3.5 space-y-2">
+                      <div className="w-full h-2 rounded-full overflow-hidden bg-white/20">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            attendanceMetrics.isSafe ? 'bg-white' : 'bg-caution'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.max(5, parseFloat(attendanceMetrics.percentage) || 0))}%`
+                          }}
+                        />
+                      </div>
+                      <p className="text-sm text-white/80 leading-relaxed">
+                        {attendanceMetrics.pillText}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-4 space-y-2">
+                    <div className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-border-subtle bg-surface text-xs font-semibold text-text-secondary">
+                      Not started
+                    </div>
+                    <p className="text-sm text-white/80 leading-relaxed">
+                      Add your weekly schedule and log a session to see safe miss counts and percentages here.
+                    </p>
                   </div>
-                );
-              })}
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCurrentView(todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0 ? 'timetable' : 'attendance')}
+                className="w-full min-h-[46px] px-4 rounded-lg bg-caution hover:brightness-105 text-ink text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <CalendarDays size={15} />
+                <span>
+                  {todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0
+                    ? 'Set up timetable'
+                    : "Log today's attendance"}
+                </span>
+              </button>
+            </div>
+
+            {/* TODAY'S CLASSES */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <Clock size={16} className="text-accent-blue" />
+                  <h2 className="text-base font-semibold text-text-primary">
+                    Today — {todayClasses.currentDay}
+                  </h2>
+                  {todayClasses.dayClasses.length > 0 && (
+                    <span className="text-xs font-mono-tabular text-text-muted">
+                      ({todayClasses.dayClasses.length})
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView('timetable')}
+                  className="min-h-[44px] px-2 text-sm font-medium text-text-primary underline underline-offset-4 hover:text-text-secondary cursor-pointer"
+                >
+                  Schedules
+                </button>
+              </div>
+
+              {todayClasses.dayClasses.length > 0 ? (
+                <div className="space-y-2">
+                  {todayClasses.dayClasses.map((item, idx) => {
+                    const kindTone = item.kind === 'habit' ? 'habit' : item.kind === 'occasional' ? 'occasional' : (item.isLab || item.kind === 'lab') ? 'lab' : 'theory';
+                    const isAttended = item.status === 'attended';
+                    const isAbsent = item.status === 'absent';
+                    const isBunked = item.status === 'bunked' || item.status === 'massbunk';
+                    const isCancelled = item.status === 'cancelled';
+
+                    const statusLabel = isAttended
+                      ? 'Attended'
+                      : isAbsent
+                      ? 'Absent'
+                      : isBunked
+                      ? 'Mass bunk'
+                      : isCancelled
+                      ? 'Cancelled'
+                      : 'Scheduled';
+
+                    const statusBadge = isAttended
+                      ? 'px-2.5 py-1 rounded-full bg-accent-forest-bg text-accent-forest font-semibold'
+                      : isAbsent
+                      ? 'px-2.5 py-1 rounded-full bg-caution text-ink font-semibold'
+                      : isBunked
+                      ? 'px-2.5 py-1 rounded-full bg-accent-danger-bg text-accent-danger font-semibold'
+                      : 'text-text-secondary font-medium';
+
+                    return (
+                      <button
+                        type="button"
+                        key={item.id || idx}
+                        onClick={() => setCurrentView('attendance')}
+                        className={`attendance-kind-${kindTone} w-full min-h-[72px] py-3 px-4 flex items-center justify-between gap-4 rounded-xl hover:brightness-[0.98] transition-colors cursor-pointer text-left`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-medium text-text-primary flex flex-wrap items-center gap-2">
+                            <span>{item.subject || item.subjectName || item.title || 'Lecture'}</span>
+                            <span className={`attendance-kind-label attendance-kind-label-${kindTone}`}>{item.kind === 'habit' ? 'Habit' : item.kind === 'occasional' ? 'Occasional' : (item.isLab || item.kind === 'lab') ? 'Lab' : 'Theory'}</span>
+                          </div>
+                          <span className="text-xs font-mono-tabular text-text-secondary block mt-0.5">
+                            {[item.startTime && item.endTime ? `${item.startTime} – ${item.endTime}` : item.startTime, item.room].filter(Boolean).join(' • ')}
+                          </span>
+                        </div>
+
+                        <span className={`text-xs shrink-0 ${statusBadge}`}>
+                          {statusLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-5 px-4 rounded-lg bg-surface-sunken text-sm text-text-secondary">
+                  No classes scheduled for {todayClasses.currentDay}.
+                </div>
+              )}
             </div>
           </section>
 
-          {/* 3. UNIFIED DAILY COMMAND CENTER: ATTENDANCE BUFFER + TODAY'S SCHEDULE */}
-          <section className="rounded-2xl border border-border-subtle bg-surface shadow-sm overflow-hidden">
-            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-border-subtle">
-              {/* LEFT HALF (5 cols): ATTENDANCE BUFFER & METRICS */}
-              <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-                    <div className="flex items-center gap-2">
-                      <Calendar size={15} className="text-accent-forest" />
-                      <h2 className="text-xs font-bold tracking-wider uppercase text-text-secondary font-mono-tabular">
-                        Attendance Buffer
-                      </h2>
-                    </div>
-                    <button
-                      onClick={() => setCurrentView('attendance')}
-                      className="text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer transition-colors"
-                    >
-                      Full Ledger &rarr;
-                    </button>
-                  </div>
+          {/* 4. CONTINUE COURSE (ONLY WHEN REAL HISTORY EXISTS) */}
+          {activeHero ? (
+            <section aria-label="Continue course">
+              <div className="study-resume">
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={handleResumeHero}
+                    aria-label={`Resume ${activeHero.title}`}
+                    className="relative w-28 sm:w-40 aspect-video rounded-lg overflow-hidden shrink-0 cursor-pointer border border-border-subtle"
+                  >
+                    <CourseCover title={activeHero.title} category={activeHero.moduleTitle} thumbnailUrl={activeHero.thumbnail} compact />
+                  </button>
 
-                  {/* Attendance Percentage & Metric */}
-                  <div className="flex items-baseline justify-between mt-3.5">
-                    <div>
-                      <span className="text-3xl font-extrabold font-mono-tabular text-text-primary">
-                        {attendanceMetrics.percentage}%
-                      </span>
-                      <span className="text-xs text-text-muted ml-2 font-mono-tabular">
-                        ({attendanceMetrics.attended} / {attendanceMetrics.total} classes)
-                      </span>
-                    </div>
-                    <span
-                      className={`px-2.5 py-0.5 rounded text-xs font-bold font-mono-tabular border ${
-                        attendanceMetrics.isSafe ? 'pill-safe' : 'pill-alert'
-                      }`}
-                    >
-                      {attendanceMetrics.isSafe ? 'SAFE' : 'ALERT'}
-                    </span>
-                  </div>
-
-                  {/* Visual Progress Bar */}
-                  <div className="mt-3 space-y-1.5">
-                    <div className="w-full h-1.5 rounded-full overflow-hidden bg-subtle">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          attendanceMetrics.isSafe ? 'bg-accent-forest' : 'bg-accent-danger'
-                        }`}
-                        style={{ width: `${Math.min(100, Math.max(5, parseFloat(attendanceMetrics.percentage)))}%` }}
-                      />
-                    </div>
-                    <p className="text-xs text-text-secondary leading-relaxed">
-                      {attendanceMetrics.pillText}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-text-secondary">
+                      Pick up where you left off
+                    </p>
+                    <h2 className="text-xl font-semibold tracking-tight text-text-primary mt-1">
+                      {activeHero.title}
+                    </h2>
+                    <p className="text-sm text-text-secondary mt-0.5 truncate">
+                      {activeHero.moduleTitle}
                     </p>
                   </div>
                 </div>
 
                 <button
-                  onClick={() => setCurrentView('attendance')}
-                  className="w-full py-2.5 rounded-xl text-xs font-semibold border border-border-subtle bg-surface-hover hover:bg-subtle text-text-primary flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  type="button"
+                  onClick={handleResumeHero}
+                  className="btn btn-primary shrink-0"
                 >
-                  <CalendarDays size={14} />
-                  <span>Log Attendance Records</span>
+                  <span>Resume course</span>
+                  <ArrowRight size={15} />
                 </button>
               </div>
-
-              {/* RIGHT HALF (7 cols): TODAY'S ROUTINE / TIMETABLE (FIXED HEIGHT SCROLLABLE) */}
-              <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-                    <div className="flex items-center gap-2">
-                      <Clock size={15} className="text-text-primary" />
-                      <h2 className="text-xs font-bold tracking-wider uppercase text-text-secondary font-mono-tabular">
-                        Today • {todayClasses.currentDay} {todayClasses.dayClasses.length > 0 && `(${todayClasses.dayClasses.length} Classes)`}
-                      </h2>
-                    </div>
-                    <button
-                      onClick={() => setCurrentView('attendance')}
-                      className="text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer transition-colors"
-                    >
-                      Timetable &rarr;
-                    </button>
-                  </div>
-
-                  {/* Scrollable Classes List (Fixed max-height to avoid dashboard distortion) */}
-                  {todayClasses.dayClasses.length > 0 ? (
-                    <div
-                      className="overflow-y-auto max-h-[175px] divide-y divide-border-subtle mt-2 pr-1"
-                      style={{ scrollbarWidth: 'thin' }}
-                    >
-                      {todayClasses.dayClasses.map((item, idx) => {
-                        const isAttended = item.status === 'attended';
-                        const isAbsent = item.status === 'absent';
-                        const isBunked = item.status === 'bunked';
-                        const isCancelled = item.status === 'cancelled';
-
-                        return (
-                          <div
-                            key={item.id || idx}
-                            onClick={() => setCurrentView('attendance')}
-                            className="py-2.5 px-2 flex items-center justify-between gap-3 hover:bg-surface-hover/60 rounded-lg transition-colors cursor-pointer group"
-                          >
-                            <div className="min-w-0">
-                              <h4 className="text-xs font-bold text-text-primary truncate flex items-center gap-1.5 group-hover:text-accent-forest transition-colors">
-                                <span>{item.subject || item.subjectName || item.title || 'Lecture'}</span>
-                                {item.isLab && (
-                                  <span className="text-[9px] font-mono-tabular font-bold px-1 rounded bg-accent-forest/15 text-accent-forest border border-accent-forest/25 shrink-0">
-                                    LAB
-                                  </span>
-                                )}
-                              </h4>
-                              <span className="text-[11px] text-text-muted font-mono-tabular block truncate mt-0.5">
-                                {item.startTime || '10:00 AM'} - {item.endTime || '11:00 AM'} • {item.room || 'Room 101'}
-                              </span>
-                            </div>
-
-                            <span
-                              className={`px-2.5 py-0.5 rounded text-[10px] font-mono-tabular font-bold shrink-0 border ${
-                                isAttended
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                                  : isAbsent
-                                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
-                                  : isBunked
-                                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                                  : isCancelled
-                                  ? 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/30'
-                                  : 'bg-surface-hover text-text-secondary border-border-subtle'
-                              }`}
-                            >
-                              {isAttended
-                                ? 'ATTENDED'
-                                : isAbsent
-                                ? 'ABSENT'
-                                : isBunked
-                                ? 'BUNKED'
-                                : isCancelled
-                                ? 'CANCELLED'
-                                : 'SCHEDULED'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="py-8 text-center text-xs text-text-muted space-y-1">
-                      <p className="font-bold text-text-primary text-sm">No lectures scheduled today</p>
-                      <p className="text-xs text-text-muted max-w-xs mx-auto">
-                        Enjoy your study day for {todayClasses.currentDay}. Review course notes or practice problem sets.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-2 text-right">
-                  <span className="text-[10px] font-mono-tabular text-text-muted">
-                    Syncs automatically with Attendance Ledger
-                  </span>
-                </div>
+            </section>
+          ) : (
+            <section className="p-5 sm:p-6 rounded-xl bg-accent-blue-bg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-semibold text-text-primary">Courses</h2>
+                <p className="text-sm text-text-secondary mt-0.5">
+                  Browse structured video playlists to open lectures alongside notes.
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setCurrentView('learning')}
+                className="btn shrink-0 self-start sm:self-center"
+              >
+                <span>Browse courses</span>
+                <ArrowRight size={15} />
+              </button>
+            </section>
+          )}
+
+          {/* 3. WORKSPACE FOLDERS (CLEAN SEMANTIC ROWS, NO 4-CARD GRID) */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-text-primary">
+                Workspace folders
+              </h2>
+              <span className="text-xs font-medium text-text-muted flex items-center gap-1">
+                <Star size={12} className="fill-current" />
+                {pinnedSemesterState ? `Sem ${pinnedSemesterState.replace('sem-', '')}` : 'Sem 1'}
+              </span>
+            </div>
+
+            <div className="folder-list">
+              {folders.map((folder) => {
+                const linksCount = folder.items?.length || 0;
+                const semCount = folder.subfolders?.length || 8;
+                const config = {
+                  academic: {
+                    title: 'Academics',
+                    icon: <GraduationCap size={17} />,
+                    badge: pinnedSemesterState ? `Sem ${pinnedSemesterState.replace('sem-', '')}` : null,
+                    subtitle: `${semCount} ${semCount === 1 ? 'semester' : 'semesters'} · syllabus & PYQs`
+                  },
+                  document: {
+                    title: 'Docs',
+                    icon: <FileText size={17} />,
+                    badge: null,
+                    subtitle: `${folder.subfolders?.length || 0} folders · ${folder.items?.length || 0} items`
+                  },
+                  links: {
+                    title: 'Links',
+                    icon: <Link2 size={17} />,
+                    badge: null,
+                    subtitle: `${linksCount} saved ${linksCount === 1 ? 'link' : 'links'}`
+                  },
+                  personal: {
+                    title: 'Personal',
+                    icon: <Star size={17} />,
+                    badge: null,
+                    subtitle: `${folder.subfolders?.length || 0} folders · ${folder.items?.length || 0} items`
+                  }
+                }[folder.id] || {
+                  title: folder.title,
+                  icon: <Folder size={17} />,
+                  badge: null,
+                  subtitle: `${folder.items?.length || 0} ${(folder.items?.length || 0) === 1 ? 'item' : 'items'}`
+                };
+
+                return (
+                  <button
+                    type="button"
+                    key={folder.id}
+                    onClick={() => {
+                      setActiveRootFolderId(folder.id);
+                      setSubfolderPath([]);
+                    }}
+                    className={`folder-row folder-row--${folder.id} group`}
+                  >
+                    <div className="folder-row__top">
+                      <div className="folder-icon">{config.icon}</div>
+                      <ChevronRight size={17} className="opacity-75 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="folder-row__title">
+                          {config.title}
+                        </span>
+                        {config.badge && (
+                          <span className="folder-row__badge">
+                            {config.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="folder-row__meta">
+                        {config.subtitle}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </section>
         </div>

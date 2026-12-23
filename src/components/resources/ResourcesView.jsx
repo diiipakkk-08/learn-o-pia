@@ -23,7 +23,7 @@ import {
 
 const ITEMS_PER_PAGE = 10;
 
-export default function ResourcesView() {
+export default function ResourcesView({ setCurrentView }) {
   const {
     currentUser,
     standaloneResources,
@@ -115,6 +115,7 @@ export default function ResourcesView() {
         id: res.id,
         title: res.title,
         url: res.url,
+        thumbnailUrl: res.thumbnailUrl || res.thumbnail_url || res.image_url || '',
         type: res.type || 'pdf',
         category: res.category || 'Study Guide',
         description: res.description || '',
@@ -133,6 +134,7 @@ export default function ResourcesView() {
           id: matId,
           title: mat.title,
           url: mat.url,
+          thumbnailUrl: mat.thumbnailUrl || mat.thumbnail_url || mat.image_url || '',
           type: mat.type || 'pdf',
           category: mat.sectionName || 'Subject Material',
           description: `Academic resource from ${sub.title}`,
@@ -275,38 +277,50 @@ export default function ResourcesView() {
     { id: 'saved', label: `Saved in Folders (${savedResourceIds?.length || 0})` }
   ];
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setResourceToAddToFolder(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
-    <div className="w-full max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-12 space-y-6">
-      {/* Toast Notice */}
+    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-5 lg:px-6 pt-6 pb-16 space-y-6 animate-fade-in">
       {toastNotice && (
-        <div className="fixed top-20 right-6 z-50 px-4 py-2.5 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark shadow-modal animate-bounce-short">
+        <div
+          role="status"
+          className="fixed bottom-20 lg:bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl border border-border-strong text-sm font-medium bg-accent-ink text-text-on-dark"
+        >
           {toastNotice}
         </div>
       )}
 
       {/* Header & Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border-subtle pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border-subtle pb-5">
         <div>
-          <h1 className="text-2xl lg:text-[28px] font-bold tracking-tight font-editorial">
-            Academic Vault & Study Materials
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-text-primary">
+            Resources
           </h1>
-          <p className="text-xs sm:text-sm text-text-secondary mt-0.5">
-            Curated PDFs, syllabus guides, semester organizers, and past year question papers.
+          <p className="text-sm text-text-secondary mt-1">
+            Curated PDFs, syllabus guides, and question papers shared across Learnopia.
           </p>
         </div>
 
-        {/* Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
           {TABS.map((tab) => {
             const isSelected = activeTab === tab.id;
             return (
               <button
+                type="button"
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer ${
+                className={`px-4 h-10 rounded-full text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-accent-ink text-text-on-dark border-accent-ink'
-                    : 'bg-surface text-text-secondary border-border-subtle hover:border-border-strong hover:text-text-primary'
+                    ? 'bg-accent-ink text-text-on-dark'
+                    : 'bg-surface-sunken text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
               >
                 {tab.label}
@@ -316,72 +330,75 @@ export default function ResourcesView() {
         </div>
       </div>
 
-      {/* Search Input Box: Mobile Only (Desktop search is in navigation bar) */}
+      {/* Mobile Search Input */}
       <div className="relative max-w-md md:hidden">
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
         <input
-          type="text"
-          placeholder="Search documents, notes, or PDFs..."
+          type="search"
+          aria-label="Search documents, notes, or PDFs"
+          placeholder="Search documents, notes, PDFs..."
           value={localSearch}
           onChange={(e) => {
             setLocalSearch(e.target.value);
             if (setGlobalSearchQuery) setGlobalSearchQuery(e.target.value);
           }}
-          className="w-full pl-9 pr-8 py-2 rounded-lg border border-border-strong text-xs sm:text-sm bg-surface focus:outline-none"
+          className="w-full h-11 pl-10 pr-10 rounded-full border border-border-subtle text-sm bg-surface-sunken text-text-primary focus:border-border-strong focus:outline-none"
         />
         {localSearch && (
           <button
+            type="button"
             onClick={() => {
               setLocalSearch('');
               if (setGlobalSearchQuery) setGlobalSearchQuery('');
             }}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer"
+            aria-label="Clear search"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         )}
       </div>
 
       {/* Results Header */}
-      <div className="flex items-center justify-between text-xs text-text-muted font-mono-tabular">
-        <span>SHOWING {filteredResources.length} DOCUMENTS</span>
+      <div className="flex items-center justify-between text-sm text-text-muted">
+        <span className="font-mono-tabular">
+          {filteredResources.length} {filteredResources.length === 1 ? 'document' : 'documents'}
+        </span>
         {query && (
-          <span className="hidden md:inline-flex items-center gap-1.5 ml-2 text-accent-forest font-semibold">
-            • Filtered by "{query}"
+          <span className="inline-flex items-center gap-2 text-text-secondary">
+            <span>Matching "{query}"</span>
             <button
+              type="button"
               onClick={() => {
                 setLocalSearch('');
                 if (setGlobalSearchQuery) setGlobalSearchQuery('');
               }}
-              className="text-text-muted hover:text-text-primary underline cursor-pointer ml-1"
+              className="text-text-primary underline cursor-pointer"
             >
               Clear
             </button>
           </span>
         )}
-        <span>INDEXED IN ACADEMIC REPOSITORY</span>
       </div>
 
-      {/* Document Table / Card Grid */}
+      {/* Open Hairline-Divided Document List (Zero Outer Box) */}
       {paginatedResources.length > 0 ? (
-        <div className="rounded-xl border border-border-subtle bg-surface overflow-hidden shadow-sm divide-y divide-border-subtle">
+        <div className="divide-y divide-border-subtle border-y border-border-subtle">
           {paginatedResources.map((res) => {
             const isInFolder = !!isResourceInFolders[res.id] || !!isResourceInFolders[res.url] || savedResourceIds?.includes(res.id);
 
             return (
               <div
                 key={res.id}
-                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-surface-hover transition-colors"
+                className="py-4 px-2 -mx-2 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-surface-hover/50 transition-colors"
               >
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-lg border border-border-strong bg-subtle flex items-center justify-center shrink-0 font-mono-tabular font-bold text-xs text-text-primary">
-                    {res.type ? res.type.toUpperCase() : 'PDF'}
-                  </div>
+                  {res.thumbnailUrl ? <img src={res.thumbnailUrl} alt="" loading="lazy" className="w-16 h-12 rounded-lg object-cover shrink-0" /> : <div className="w-10 h-10 rounded-xl bg-caution flex items-center justify-center shrink-0 font-mono-tabular font-semibold text-xs text-ink">{res.type ? res.type.toUpperCase() : 'PDF'}</div>}
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-text-primary truncate">
+                    <h2 className="text-[15px] font-semibold text-text-primary truncate">
                       {res.title}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted mt-1 font-mono-tabular">
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted mt-0.5">
                       <span>{res.subjectTitle}</span>
                       <span>•</span>
                       <span>{res.category}</span>
@@ -391,34 +408,37 @@ export default function ResourcesView() {
                   </div>
                 </div>
 
-                {/* Actions: Add to Folder, Copy Link, Open */}
-                <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
                   <button
+                    type="button"
                     onClick={() => handleOpenAddToFolder(res)}
-                    className={`p-2 rounded-lg border text-xs font-semibold cursor-pointer transition-all flex items-center justify-center shadow-xs ${
+                    aria-label={isInFolder ? `${res.title} saved in folder` : `Save ${res.title} to workspace folder`}
+                    className={`w-10 h-10 rounded-xl cursor-pointer transition-colors flex items-center justify-center ${
                       isInFolder
-                        ? 'border-accent-forest/30 bg-accent-forest/10 text-accent-forest font-bold'
-                        : 'border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
+                        ? 'bg-accent-forest-bg text-accent-forest'
+                        : 'hover:bg-surface-hover text-text-secondary hover:text-text-primary'
                     }`}
-                    title={isInFolder ? 'Saved in Folder' : 'Add to Workspace Folder'}
+                    title={isInFolder ? 'Saved in Folder' : 'Save to Workspace Folder'}
                   >
-                    {isInFolder ? <Check size={14} className="text-accent-forest" /> : <FolderPlus size={14} />}
+                    {isInFolder ? <Check size={16} /> : <FolderPlus size={16} />}
                   </button>
 
                   <button
+                    type="button"
                     onClick={(e) => handleCopyLink(res, e)}
-                    className="p-2 rounded-lg border border-border-subtle bg-surface hover:bg-surface-hover text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1"
-                    title="Copy Document Direct Link"
+                    aria-label={`Copy link for ${res.title}`}
+                    className="h-10 px-3 rounded-xl hover:bg-surface-hover text-xs font-medium text-text-secondary hover:text-text-primary cursor-pointer transition-colors flex items-center gap-1.5"
+                    title="Copy document URL"
                   >
                     {copiedId === res.id ? (
                       <>
                         <Check size={14} className="text-accent-forest" />
-                        <span className="text-[10px] font-mono-tabular text-accent-forest font-bold">Copied!</span>
+                        <span className="text-accent-forest font-semibold">Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy size={14} className="text-text-muted" />
-                        <span className="text-[10px] font-mono-tabular text-text-muted hidden sm:inline">Link</span>
+                        <Copy size={14} />
+                        <span className="hidden sm:inline">Copy link</span>
                       </>
                     )}
                   </button>
@@ -428,9 +448,9 @@ export default function ResourcesView() {
                       href={res.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark flex items-center gap-1.5 hover:opacity-95 shadow-xs"
+                      className="px-4 h-10 rounded-xl text-sm font-medium bg-accent-ink text-text-on-dark flex items-center gap-1.5 hover:opacity-90 transition-opacity"
                     >
-                      <Download size={13} />
+                      <Download size={14} />
                       <span>Open</span>
                     </a>
                   )}
@@ -440,92 +460,119 @@ export default function ResourcesView() {
           })}
         </div>
       ) : (
-        <div className="p-12 rounded-xl border border-border-subtle bg-surface text-center space-y-3">
-          <FileText size={36} className="text-text-muted mx-auto" />
-          <h3 className="text-base font-bold text-text-primary">No academic documents match your filter</h3>
-          <p className="text-xs text-text-secondary max-w-sm mx-auto">
-            Try clearing the search query or browse through all subject materials.
+        <div className="resource-empty">
+          <span className="resource-empty__icon"><FileText size={27} /></span>
+          <h2 className="text-lg font-semibold text-text-primary">
+            {allDocResources.length === 0
+              ? 'No documents published yet'
+              : activeTab === 'saved' && !query
+              ? 'No documents saved yet'
+              : 'No documents match your search'}
+          </h2>
+          <p className="text-sm text-text-secondary max-w-md mx-auto leading-relaxed">
+            {allDocResources.length === 0
+              ? 'Course PDFs, syllabus sheets, and shared notes uploaded through Studio appear here automatically.'
+              : activeTab === 'saved' && !query
+              ? 'Bookmark documents from the vault into your semester or docs workspace folders to keep them handy.'
+              : 'Clear your search query or switch back to all documents.'}
           </p>
-          <button
-            onClick={() => {
-              setLocalSearch('');
-              if (setGlobalSearchQuery) setGlobalSearchQuery('');
-              setActiveTab('all');
-            }}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark"
-          >
-            Clear Filters
-          </button>
+          {(query || activeTab !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalSearch('');
+                if (setGlobalSearchQuery) setGlobalSearchQuery('');
+                setActiveTab('all');
+              }}
+              className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer"
+            >
+              Show all documents
+            </button>
+          )}
+          {!query && activeTab === 'all' && allDocResources.length === 0 && (
+            <button type="button" onClick={() => setCurrentView?.('learning')} className="btn btn-primary">
+              Browse courses <ChevronRight size={15} />
+            </button>
+          )}
         </div>
       )}
 
       {/* Pagination Bar */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-4 border-t border-border-subtle text-xs">
+        <div className="flex items-center justify-between pt-4 text-sm">
           <span className="font-mono-tabular text-text-muted">
-            PAGE {currentPage} OF {totalPages}
+            Page {currentPage} of {totalPages}
           </span>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               disabled={currentPage === 1}
               onClick={() => setPage(currentPage - 1)}
-              className="p-2 rounded-lg border border-border-subtle bg-surface disabled:opacity-30 disabled:cursor-not-allowed hover:bg-surface-hover font-semibold"
+              aria-label="Previous page"
+              className="px-3.5 h-10 rounded-xl border border-border-subtle bg-surface disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-hover font-medium flex items-center gap-1 cursor-pointer"
             >
-              <ChevronLeft size={14} />
+              <ChevronLeft size={15} />
+              <span>Previous</span>
             </button>
             <button
+              type="button"
               disabled={currentPage === totalPages}
               onClick={() => setPage(currentPage + 1)}
-              className="p-2 rounded-lg border border-border-subtle bg-surface disabled:opacity-30 disabled:cursor-not-allowed hover:bg-surface-hover font-semibold"
+              aria-label="Next page"
+              className="px-3.5 h-10 rounded-xl border border-border-subtle bg-surface disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-hover font-medium flex items-center gap-1 cursor-pointer"
             >
-              <ChevronRight size={14} />
+              <span>Next</span>
+              <ChevronRight size={15} />
             </button>
           </div>
         </div>
       )}
 
-      {/* =================================================================
-          CENTERED ADD DOCUMENT TO STUDY FOLDER MODAL (Full Dimming & Blur)
-      ================================================================= */}
+      {/* Add Document to Study Folder Modal */}
       {resourceToAddToFolder && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-8 sm:pt-12 p-4 overflow-y-auto animate-fade-in"
+          className="fixed inset-0 z-50 bg-ink/55 flex items-center justify-center p-4 overflow-y-auto animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="save-doc-modal-title"
           onClick={() => setResourceToAddToFolder(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-border-strong bg-surface p-6 space-y-4 shadow-modal mb-8 text-left"
+            className="w-full max-w-md rounded-xl border border-border-subtle bg-surface p-6 space-y-5 text-left"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
               <div className="flex items-center gap-2">
                 <FolderPlus size={18} className="text-text-primary" />
-                <h3 className="text-base font-bold text-text-primary">Add Document to Folder</h3>
+                <h3 id="save-doc-modal-title" className="text-base font-semibold text-text-primary">Save document to folder</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setResourceToAddToFolder(null)}
-                className="p-1 text-text-muted hover:text-text-primary cursor-pointer"
+                aria-label="Close modal"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-hover cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-3 rounded-xl border border-border-subtle bg-subtle space-y-1">
-              <span className="text-[10px] font-mono-tabular font-bold text-accent-forest uppercase">
+            <div className="p-3.5 rounded-xl bg-surface-sunken space-y-1">
+              <span className="text-xs font-medium text-text-muted">
                 {resourceToAddToFolder.category}
               </span>
-              <h4 className="text-xs sm:text-sm font-bold text-text-primary line-clamp-1">
+              <h4 className="text-sm font-semibold text-text-primary line-clamp-1">
                 {resourceToAddToFolder.title}
               </h4>
-              <p className="text-[11px] text-text-muted font-mono-tabular truncate">
+              <p className="text-xs text-text-secondary truncate">
                 {resourceToAddToFolder.author} • {resourceToAddToFolder.type?.toUpperCase() || 'PDF'}
               </p>
             </div>
 
             <form onSubmit={handleSaveToFolder} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-text-secondary mb-2">
+                <span className="block text-sm font-medium text-text-secondary mb-2">
                   Workspace
-                </label>
+                </span>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'academic', title: 'Academic', icon: <GraduationCap size={15} /> },
@@ -537,9 +584,9 @@ export default function ResourcesView() {
                       type="button"
                       key={f.id}
                       onClick={() => handleSelectFolder(f.id)}
-                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                      className={`h-11 px-3 rounded-xl border text-sm font-medium flex items-center gap-2 transition-colors cursor-pointer ${
                         targetFolderId === f.id
-                          ? 'border-border-strong bg-accent-ink text-text-on-dark shadow-xs'
+                          ? 'border-border-strong bg-accent-ink text-text-on-dark'
                           : 'border-border-subtle bg-surface hover:bg-surface-hover text-text-primary'
                       }`}
                     >
@@ -550,10 +597,9 @@ export default function ResourcesView() {
                 </div>
               </div>
 
-              {/* Dynamic Subfolder Picker */}
               <div>
-                <label className="block text-xs font-semibold text-text-secondary mb-1">
-                  {targetFolderId === 'academic' ? 'Select Semester' : 'Subfolder'}
+                <label htmlFor="doc-subfolder-select" className="block text-sm font-medium text-text-secondary mb-1.5">
+                  {targetFolderId === 'academic' ? 'Semester' : 'Subfolder'}
                 </label>
                 {(() => {
                   const activeRoot = userFolders.find(f => f.id === targetFolderId);
@@ -563,13 +609,14 @@ export default function ResourcesView() {
                   if (targetFolderId === 'academic') {
                     return (
                       <select
+                        id="doc-subfolder-select"
                         value={targetSubfolderId || pinnedSem}
                         onChange={(e) => setTargetSubfolderId(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-border-strong text-xs bg-canvas text-text-primary focus:outline-none"
+                        className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface text-text-primary focus:border-border-strong focus:outline-none"
                       >
                         {availableSubfolders.map((sf) => (
                           <option key={sf.id} value={sf.id}>
-                            {sf.title} {sf.id === pinnedSem ? '⭐ (Current Semester)' : ''}
+                            {sf.title} {sf.id === pinnedSem ? '(Current semester)' : ''}
                           </option>
                         ))}
                       </select>
@@ -579,11 +626,12 @@ export default function ResourcesView() {
                   if (availableSubfolders.length > 0) {
                     return (
                       <select
+                        id="doc-subfolder-select"
                         value={targetSubfolderId}
                         onChange={(e) => setTargetSubfolderId(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-border-strong text-xs bg-canvas text-text-primary focus:outline-none"
+                        className="w-full h-11 px-3.5 rounded-xl border border-border-subtle text-sm bg-surface text-text-primary focus:border-border-strong focus:outline-none"
                       >
-                        <option value="">-- Direct to {activeRoot?.title || 'Root'} (Root) --</option>
+                        <option value="">Direct to {activeRoot?.title || 'Root'}</option>
                         {availableSubfolders.map((sf) => (
                           <option key={sf.id} value={sf.id}>
                             {sf.title}
@@ -594,28 +642,27 @@ export default function ResourcesView() {
                   }
 
                   return (
-                    <div className="text-[11px] text-text-muted bg-surface-sunken p-2.5 rounded-lg border border-border-subtle flex items-center justify-between">
-                      <span>Directly saves inside <strong>{targetFolderId === 'links' ? 'Links' : (activeRoot?.title || 'Root')}</strong></span>
-                      <span className="text-[10px] text-text-tertiary font-mono-tabular">No subfolders</span>
+                    <div className="text-xs text-text-muted bg-surface-sunken px-3.5 py-2.5 rounded-xl">
+                      Saves inside <strong>{targetFolderId === 'links' ? 'Links' : (activeRoot?.title || 'Root')}</strong>
                     </div>
                   );
                 })()}
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-border-subtle">
+              <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-border-subtle">
                 <button
                   type="button"
                   onClick={() => setResourceToAddToFolder(null)}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold border border-border-subtle hover:bg-surface-hover text-text-secondary cursor-pointer"
+                  className="px-4 h-10 rounded-xl text-sm font-medium hover:bg-surface-hover text-text-secondary cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-accent-ink text-text-on-dark hover:opacity-95 cursor-pointer shadow-xs flex items-center gap-1.5"
+                  className="px-5 h-10 rounded-xl text-sm font-semibold bg-accent-ink text-text-on-dark hover:opacity-90 cursor-pointer flex items-center gap-1.5"
                 >
-                  <FolderPlus size={13} />
-                  <span>Save to Folder</span>
+                  <FolderPlus size={14} />
+                  <span>Save</span>
                 </button>
               </div>
             </form>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Heart, X, ExternalLink, ShieldCheck } from 'lucide-react';
+import { ExternalLink, ShieldCheck } from 'lucide-react';
 import { useDatabase } from '../context/DatabaseContext';
+import { Dialog, PrimaryButton } from './ui/EditorialPrimitives';
 
 function extractYoutubeVideoId(url) {
   if (!url) return null;
@@ -16,126 +17,87 @@ export default function AdDonationModal({ isOpen, onClose }) {
   const [canSkip, setCanSkip] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setSecondsRemaining(skipDelay);
-      setCanSkip(false);
+    if (!isOpen) return undefined;
+    setSecondsRemaining(skipDelay);
+    setCanSkip(false);
 
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('learnopia-pause-media'));
-        const iframes = document.querySelectorAll('iframe:not(.ad-modal-iframe)');
-        iframes.forEach((iframe) => {
-          try {
-            iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo' }), '*');
-          } catch {}
-        });
-      }
-
-      const timer = setInterval(() => {
-        setSecondsRemaining((prev) => {
-          if (prev <= 1) {
-            setCanSkip(true);
-            clearInterval(timer);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-
-      return () => clearInterval(timer);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('learnopia-pause-media'));
+      const iframes = document.querySelectorAll('iframe:not(.ad-modal-iframe)');
+      iframes.forEach((iframe) => {
+        try {
+          iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo' }), '*');
+        } catch {}
+      });
     }
-  }, [isOpen, skipDelay]);
 
-  if (!isOpen) return null;
+    const timer = setInterval(() => {
+      setSecondsRemaining((prev) => {
+        if (prev <= 1) {
+          setCanSkip(true);
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isOpen, skipDelay]);
 
   const ytVideoId = extractYoutubeVideoId(adSettings?.youtubeUrl);
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget && canSkip) onClose?.();
-      }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-8 sm:pt-12 p-4 overflow-y-auto bg-black/60 animate-fade-in"
+    <Dialog
+      open={Boolean(isOpen)}
+      onClose={canSkip ? onClose : undefined}
+      title="Community server support"
+      description="Optional sponsorship supports hosting without student paywalls."
+      titleId="support-modal-title"
+      footer={(
+        <div className="w-full flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-mono-tabular text-text-secondary">
+            {canSkip ? 'Ready to continue' : `Skip available in ${secondsRemaining}s`}
+          </span>
+          <PrimaryButton onClick={onClose} disabled={!canSkip}>
+            {canSkip ? 'Continue to workspace' : `Skip in ${secondsRemaining}s`}
+          </PrimaryButton>
+        </div>
+      )}
     >
-      <div className="w-full max-w-lg mb-8 rounded-xl border border-border-subtle bg-surface p-6 shadow-modal space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-          <div className="flex items-center gap-2">
-            <Heart size={18} className="text-accent-forest" />
-            <div>
-              <span className="font-editorial text-2xl tracking-tight block leading-none">
-                Community Server Support
-              </span>
-              <span className="text-[10px] text-text-muted font-mono-tabular uppercase mt-0.5 block">
-                KEEPING LEARNOPIA 100% FREE FOR STUDENTS
-              </span>
-            </div>
-          </div>
-          {canSkip && (
-            <button
-              onClick={onClose}
-              className="p-1 rounded text-text-muted hover:text-text-primary"
-            >
-              <X size={16} />
-            </button>
-          )}
+      {ytVideoId ? (
+        <div className="relative aspect-video rounded-lg overflow-hidden bg-ink border border-border-subtle">
+          <iframe
+            className="w-full h-full border-none ad-modal-iframe"
+            src={`https://www.youtube-nocookie.com/embed/${ytVideoId}?autoplay=0&rel=0&controls=1&modestbranding=1`}
+            title="Community Sponsor"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
         </div>
-
-        {/* Video / Info Container */}
-        {ytVideoId ? (
-          <div className="relative aspect-video rounded-lg overflow-hidden bg-black border border-border-subtle">
-            <iframe
-              className="w-full h-full border-none ad-modal-iframe"
-              src={`https://www.youtube-nocookie.com/embed/${ytVideoId}?autoplay=1&mute=0&controls=1&modestbranding=1`}
-              title="Community Sponsor"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
+      ) : (
+        <div className="p-5 rounded-lg border border-border-subtle bg-canvas space-y-2 text-left">
+          <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+            <ShieldCheck size={16} />
+            <span>Community-funded infrastructure</span>
           </div>
-        ) : (
-          <div className="p-6 rounded-lg border border-border-subtle bg-canvas space-y-3 text-center">
-            <ShieldCheck size={32} className="text-accent-forest mx-auto" />
-            <h3 className="text-sm font-bold">100% Community Supported</h3>
-            <p className="text-xs text-text-secondary leading-relaxed max-w-sm mx-auto">
-              Learnopia has zero investor backing and zero subscription paywalls. Viewing our educational partner sponsors funds the database infrastructure.
-            </p>
-          </div>
-        )}
-
-        {/* Sponsor Banner & Link */}
-        {adSettings?.bannerLink && (
-          <a
-            href={adSettings.bannerLink}
-            target="_blank"
-            rel="noreferrer"
-            className="p-3 rounded-lg border border-border-strong bg-canvas flex items-center justify-between hover:bg-surface-hover text-xs font-semibold text-text-primary group"
-          >
-            <span>Learn More About Our Educational Partner &rarr;</span>
-            <ExternalLink size={14} className="text-text-muted group-hover:text-text-primary" />
-          </a>
-        )}
-
-        {/* Footer Actions */}
-        <div className="pt-2 flex items-center justify-between">
-          <div className="text-xs font-mono-tabular text-text-muted">
-            {canSkip ? (
-              <span className="text-accent-forest font-semibold">Thank you for supporting the platform!</span>
-            ) : (
-              <span>Skip becomes available in {secondsRemaining}s</span>
-            )}
-          </div>
-          <button
-            onClick={onClose}
-            disabled={!canSkip}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-              canSkip
-                ? 'bg-accent-ink text-text-on-dark hover:opacity-95'
-                : 'bg-[#E6E2DA] text-text-muted cursor-not-allowed opacity-60'
-            }`}
-          >
-            {canSkip ? 'Continue to Workspace' : `Skip in ${secondsRemaining}s`}
-          </button>
+          <p className="text-sm text-text-secondary leading-relaxed">
+            Partner messages help cover hosting expenses while keeping core study tools open without paid tiers.
+          </p>
         </div>
-      </div>
-    </div>
+      )}
+
+      {adSettings?.bannerLink && (
+        <a
+          href={adSettings.bannerLink}
+          target="_blank"
+          rel="noreferrer"
+          className="min-h-[44px] px-4 rounded-lg border border-border-subtle bg-canvas flex items-center justify-between hover:bg-surface text-sm font-medium text-text-primary"
+        >
+          <span>Learn more about this sponsor</span>
+          <ExternalLink size={14} className="text-text-secondary" />
+        </a>
+      )}
+    </Dialog>
   );
 }
