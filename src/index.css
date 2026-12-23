@@ -472,12 +472,12 @@
   width: 100%;
   min-height: 132px;
   padding: 16px;
-  background: #176B4F;
+  background: #B7F0B9;
   border: none;
   border-radius: 12px;
   text-align: left;
   cursor: pointer;
-  color: var(--color-surface);
+  color: #12331D;
   transition: filter 0.15s ease, transform 0.15s ease;
 }
 
@@ -487,16 +487,16 @@
   outline-offset: 3px;
 }
 .folder-row--document {
-  background: #65418B;
-  color: #FFFFFF;
+  background: #DCC4FA;
+  color: #35204F;
 }
-.folder-row--links { background: #365FA5; }
-.folder-row--personal { background: #A14936; }
+.folder-row--links { background: #B9DDF8; color: #173A56; }
+.folder-row--personal { background: #FFE0B4; color: #59320F; }
 
-[data-theme="cinema"] .folder-row--academic { background: #18583F; }
-[data-theme="cinema"] .folder-row--document { background: #563A78; color: #FFFFFF; }
-[data-theme="cinema"] .folder-row--links { background: #294C7E; }
-[data-theme="cinema"] .folder-row--personal { background: #783B31; }
+[data-theme="cinema"] .folder-row--academic { background: #174A2C; color: #DDF9E2; }
+[data-theme="cinema"] .folder-row--document { background: #4A2A72; color: #F1E7FF; }
+[data-theme="cinema"] .folder-row--links { background: #173B68; color: #E2F0FF; }
+[data-theme="cinema"] .folder-row--personal { background: #70400F; color: #FFF0D9; }
 
 .folder-row__top {
   width: 100%;
@@ -541,6 +541,29 @@
   justify-content: center;
   flex-shrink: 0;
 }
+
+.landing-glow {
+  position: absolute;
+  display: block;
+  width: min(46vw, 520px);
+  aspect-ratio: 1;
+  border-radius: 999px;
+  filter: blur(76px);
+  opacity: 0.42;
+}
+.landing-glow--violet {
+  left: -13%;
+  top: 18%;
+  background: #DCC4FA;
+}
+.landing-glow--gold {
+  right: -12%;
+  bottom: 8%;
+  background: #FFE0A8;
+  opacity: 0.34;
+}
+[data-theme="cinema"] .landing-glow--violet { background: #56398B; opacity: 0.25; }
+[data-theme="cinema"] .landing-glow--gold { background: #80580E; opacity: 0.18; }
 
 /* ── Course Cover Artwork (Strict 7-Token Editorial Palette Only) ── */
 .course-cover {

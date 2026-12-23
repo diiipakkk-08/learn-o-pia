@@ -33,11 +33,15 @@ export default function LandingPage({
       </header>
 
       <main>
-        <section className="landing-home-hero min-h-[calc(100svh-64px)] px-5 sm:px-8 lg:px-14 2xl:px-20 flex flex-col items-center justify-center text-center">
+        <section className="landing-home-hero relative isolate overflow-hidden min-h-[calc(100svh-64px)] px-5 sm:px-8 lg:px-14 2xl:px-20 flex flex-col items-center justify-center text-center">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+            <span className="landing-glow landing-glow--violet" />
+            <span className="landing-glow landing-glow--gold" />
+          </div>
           <p className="mb-5 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-text-muted">A calmer way to learn</p>
-          <div className="flex items-center justify-center gap-3 sm:gap-5">
-            <img src={cinemaMode ? '/learnopia-logo-dark-on.svg' : '/learnopia-logo-light-off.svg'} alt="" className="size-12 sm:size-16" />
-            <span className="text-[42px] sm:text-[64px] lg:text-[82px] font-bold leading-none tracking-[-0.065em]">Learnopia</span>
+          <div className="flex flex-col items-center justify-center gap-2">
+            <img src={cinemaMode ? '/learnopia-logo-dark-on.svg' : '/learnopia-logo-light-off.svg'} alt="Learnopia lamp" className="size-20 sm:size-24" />
+            <span className="text-[38px] sm:text-[54px] lg:text-[66px] font-bold leading-none tracking-[-0.065em]">Learnopia</span>
           </div>
           <h1 className="mt-7 max-w-[17ch] text-[34px] sm:text-[48px] lg:text-[64px] font-bold leading-[1.02] tracking-[-0.055em]">
             Your progress starts here.
@@ -49,13 +53,13 @@ export default function LandingPage({
             <PrimaryButton onClick={browseCourses}>Explore courses <ArrowRight size={16} /></PrimaryButton>
             <SecondaryButton onClick={openDashboard}>{currentUser ? 'Open dashboard' : 'Get started'}</SecondaryButton>
           </div>
-          <div className="mt-12 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs sm:text-sm font-semibold text-text-muted">
-            <span>Habits</span><span className="text-accent-plum">•</span><span>Attendance</span><span className="text-accent-forest">•</span><span>Courses</span><span className="text-accent-blue">•</span><span>Resources</span>
-          </div>
+          <p className="mt-12 max-w-[42ch] text-sm sm:text-base font-medium leading-relaxed text-text-secondary">
+            Plan your week, record what you did, and pick up where you left off.
+          </p>
         </section>
 
         <section className="landing-home-band bg-caution text-ink px-5 sm:px-8 lg:px-14 2xl:px-20">
-          <div className="mx-auto max-w-[1440px] py-20 sm:py-28 lg:py-32 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="mx-auto max-w-[1440px] min-h-[78svh] py-24 sm:py-32 lg:py-36 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
             <div className="lg:col-span-5">
               <p className="text-xs font-bold uppercase tracking-[0.14em] opacity-70">Make it a habit</p>
               <h2 className="mt-4 text-[38px] sm:text-[52px] lg:text-[62px] font-bold leading-[1.02] tracking-[-0.055em]">Small steps add up.</h2>
@@ -76,7 +80,7 @@ export default function LandingPage({
         </section>
 
         <section className="landing-home-band bg-ink text-white px-5 sm:px-8 lg:px-14 2xl:px-20">
-          <div className="mx-auto max-w-[1440px] min-h-[68svh] py-20 sm:py-28 lg:py-32 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="mx-auto max-w-[1440px] min-h-[78svh] py-24 sm:py-32 lg:py-36 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
             <div className="lg:col-span-5">
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/60">Learn with focus</p>
               <h2 className="mt-4 text-[38px] sm:text-[52px] lg:text-[62px] font-bold leading-[1.02] tracking-[-0.055em]">Everything for the next class.</h2>

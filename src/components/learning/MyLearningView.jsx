@@ -1196,186 +1196,16 @@ export default function MyLearningView({
         </div>
       ) : (
         /* =================================================================
-            VIEW CONDITION 2: HOME DASHBOARD (MINIMALIST B&W, NO BOX-IN-BOX)
-            Order: Resume Study (1 focal surface) -> Today & Attendance (open 2-col split) -> Folders (flat semantic list)
+            VIEW CONDITION 2: HOME DASHBOARD (Dashboard sequence)
+            Order: Resume course -> Workspace folders -> Attendance at a glance
         ================================================================= */
         <div className="w-full space-y-10">
-          {/* 1. STUDY HEADER */}
+          {/* Dashboard heading */}
           <header className="space-y-2">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-text-secondary font-mono-tabular">
-              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
-            </p>
             <h1 className="text-[32px] sm:text-[38px] font-semibold tracking-[-0.03em] leading-[1.12] text-text-primary">
               Dashboard
             </h1>
           </header>
-
-          {/* 2 & 3. ATTENDANCE AT A GLANCE -> TODAY'S CLASSES */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* ATTENDANCE AT A GLANCE */}
-            <div className="lg:col-span-5 p-5 sm:p-6 rounded-2xl bg-ink text-white flex flex-col justify-between gap-5 shadow-sm">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Calendar size={17} className="text-white/75" />
-                    <h2 className="text-base font-semibold text-white">
-                      Attendance at a glance
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('attendance')}
-                    className="min-h-[44px] px-2 text-sm font-medium text-white underline underline-offset-4 hover:text-white/75 cursor-pointer"
-                  >
-                    Open tracker
-                  </button>
-                </div>
-
-                {attendanceMetrics.total > 0 ? (
-                  <>
-                    <div className="flex items-baseline justify-between gap-3 mt-4 flex-wrap">
-                      <div className="flex items-baseline gap-2.5">
-                        <span className="text-[38px] font-semibold tracking-[-0.03em] leading-none font-mono-tabular text-white">
-                          {attendanceMetrics.percentage}%
-                        </span>
-                        <span className="text-sm text-white/75 font-mono-tabular">
-                          {attendanceMetrics.attended} / {attendanceMetrics.total} classes (75% target)
-                        </span>
-                      </div>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                          attendanceMetrics.isSafe
-                            ? 'border-white/30 bg-white text-accent-forest'
-                            : 'border-ink bg-caution text-ink'
-                        }`}
-                      >
-                        {attendanceMetrics.isSafe ? 'On target' : 'Below target'}
-                      </span>
-                    </div>
-
-                    <div className="mt-3.5 space-y-2">
-                      <div className="w-full h-2 rounded-full overflow-hidden bg-white/20">
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            attendanceMetrics.isSafe ? 'bg-white' : 'bg-caution'
-                          }`}
-                          style={{
-                            width: `${Math.min(100, Math.max(5, parseFloat(attendanceMetrics.percentage) || 0))}%`
-                          }}
-                        />
-                      </div>
-                      <p className="text-sm text-white/80 leading-relaxed">
-                        {attendanceMetrics.pillText}
-                      </p>
-                    </div>
-                  </>
-                ) : (
-                  <div className="mt-4 space-y-2">
-                    <div className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-border-subtle bg-surface text-xs font-semibold text-text-secondary">
-                      Not started
-                    </div>
-                    <p className="text-sm text-white/80 leading-relaxed">
-                      Add your weekly schedule and log a session to see safe miss counts and percentages here.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCurrentView(todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0 ? 'timetable' : 'attendance')}
-                className="w-full min-h-[46px] px-4 rounded-lg bg-caution hover:brightness-105 text-ink text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                <CalendarDays size={15} />
-                <span>
-                  {todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0
-                    ? 'Set up timetable'
-                    : "Log today's attendance"}
-                </span>
-              </button>
-            </div>
-
-            {/* TODAY'S CLASSES */}
-            <div className="lg:col-span-7 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <Clock size={16} className="text-accent-blue" />
-                  <h2 className="text-base font-semibold text-text-primary">
-                    Today — {todayClasses.currentDay}
-                  </h2>
-                  {todayClasses.dayClasses.length > 0 && (
-                    <span className="text-xs font-mono-tabular text-text-muted">
-                      ({todayClasses.dayClasses.length})
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCurrentView('timetable')}
-                  className="min-h-[44px] px-2 text-sm font-medium text-text-primary underline underline-offset-4 hover:text-text-secondary cursor-pointer"
-                >
-                  Schedules
-                </button>
-              </div>
-
-              {todayClasses.dayClasses.length > 0 ? (
-                <div className="space-y-2">
-                  {todayClasses.dayClasses.map((item, idx) => {
-                    const kindTone = item.kind === 'habit' ? 'habit' : item.kind === 'occasional' ? 'occasional' : (item.isLab || item.kind === 'lab') ? 'lab' : 'theory';
-                    const isAttended = item.status === 'attended';
-                    const isAbsent = item.status === 'absent';
-                    const isBunked = item.status === 'bunked' || item.status === 'massbunk';
-                    const isCancelled = item.status === 'cancelled';
-
-                    const statusLabel = isAttended
-                      ? 'Attended'
-                      : isAbsent
-                      ? 'Absent'
-                      : isBunked
-                      ? 'Mass bunk'
-                      : isCancelled
-                      ? 'Cancelled'
-                      : 'Scheduled';
-
-                    const statusBadge = isAttended
-                      ? 'px-2.5 py-1 rounded-full bg-accent-forest-bg text-accent-forest font-semibold'
-                      : isAbsent
-                      ? 'px-2.5 py-1 rounded-full bg-caution text-ink font-semibold'
-                      : isBunked
-                      ? 'px-2.5 py-1 rounded-full bg-accent-danger-bg text-accent-danger font-semibold'
-                      : 'text-text-secondary font-medium';
-
-                    return (
-                      <button
-                        type="button"
-                        key={item.id || idx}
-                        onClick={() => setCurrentView('attendance')}
-                        className={`attendance-kind-${kindTone} w-full min-h-[72px] py-3 px-4 flex items-center justify-between gap-4 rounded-xl hover:brightness-[0.98] transition-colors cursor-pointer text-left`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[15px] font-medium text-text-primary flex flex-wrap items-center gap-2">
-                            <span>{item.subject || item.subjectName || item.title || 'Lecture'}</span>
-                            <span className={`attendance-kind-label attendance-kind-label-${kindTone}`}>{item.kind === 'habit' ? 'Habit' : item.kind === 'occasional' ? 'Occasional' : (item.isLab || item.kind === 'lab') ? 'Lab' : 'Theory'}</span>
-                          </div>
-                          <span className="text-xs font-mono-tabular text-text-secondary block mt-0.5">
-                            {[item.startTime && item.endTime ? `${item.startTime} – ${item.endTime}` : item.startTime, item.room].filter(Boolean).join(' • ')}
-                          </span>
-                        </div>
-
-                        <span className={`text-xs shrink-0 ${statusBadge}`}>
-                          {statusLabel}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="py-5 px-4 rounded-lg bg-surface-sunken text-sm text-text-secondary">
-                  No classes scheduled for {todayClasses.currentDay}.
-                </div>
-              )}
-            </div>
-          </section>
 
           {/* 4. CONTINUE COURSE (ONLY WHEN REAL HISTORY EXISTS) */}
           {activeHero ? (
@@ -1433,7 +1263,7 @@ export default function MyLearningView({
             </section>
           )}
 
-          {/* 3. WORKSPACE FOLDERS (CLEAN SEMANTIC ROWS, NO 4-CARD GRID) */}
+          {/* Workspace folders */}
           <section className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-text-primary">
@@ -1515,6 +1345,175 @@ export default function MyLearningView({
               })}
             </div>
           </section>
+
+          {/* Attendance at a glance and today's classes */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            {/* ATTENDANCE AT A GLANCE */}
+            <div className="lg:col-span-5 p-5 sm:p-6 rounded-2xl bg-surface-sunken text-text-primary flex flex-col justify-between gap-5 shadow-sm">
+              <div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Calendar size={17} className="text-text-secondary" />
+                    <h2 className="text-base font-semibold text-text-primary">
+                      Attendance at a glance
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('attendance')}
+                    className="min-h-[44px] px-2 text-sm font-medium text-text-primary underline underline-offset-4 hover:text-text-secondary cursor-pointer"
+                  >
+                    Open tracker
+                  </button>
+                </div>
+
+                {attendanceMetrics.total > 0 ? (
+                  <>
+                    <div className="grid grid-cols-3 gap-2.5 mt-5">
+                      <div className="rounded-xl bg-surface p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">Attendance</p>
+                        <p className="mt-1 text-xl font-bold font-mono-tabular text-text-primary">{attendanceMetrics.percentage}%</p>
+                      </div>
+                      <div className="rounded-xl bg-surface p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">Attended</p>
+                        <p className="mt-1 text-xl font-bold font-mono-tabular text-accent-forest">{attendanceMetrics.attended}</p>
+                      </div>
+                      <div className="rounded-xl bg-surface p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">Missed</p>
+                        <p className="mt-1 text-xl font-bold font-mono-tabular text-accent-danger">{Math.max(0, attendanceMetrics.total - attendanceMetrics.attended)}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3 mt-4 flex-wrap">
+                      <span className="text-sm text-text-secondary font-mono-tabular">{attendanceMetrics.attended} of {attendanceMetrics.total} recorded sessions · 75% target</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                          attendanceMetrics.isSafe
+                            ? 'border-white/30 bg-white text-accent-forest'
+                            : 'border-ink bg-caution text-ink'
+                        }`}
+                      >
+                        {attendanceMetrics.isSafe ? 'On target' : 'Below target'}
+                      </span>
+                    </div>
+
+                    <div className="mt-3.5 space-y-2">
+                      <div className="w-full h-2 rounded-full overflow-hidden bg-surface-hover">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            attendanceMetrics.isSafe ? 'bg-accent-forest' : 'bg-accent-danger'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.max(5, parseFloat(attendanceMetrics.percentage) || 0))}%`
+                          }}
+                        />
+                      </div>
+                      <p className="text-sm text-text-secondary leading-relaxed">
+                        {attendanceMetrics.pillText}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-4 space-y-2">
+                    <div className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-border-subtle bg-surface text-xs font-semibold text-text-secondary">
+                      Not started
+                    </div>
+                    <p className="text-sm text-text-secondary leading-relaxed">
+                      Add your weekly schedule and log a session to see safe miss counts and percentages here.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCurrentView(todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0 ? 'timetable' : 'attendance')}
+                className="w-full min-h-[46px] px-4 rounded-lg bg-accent-plum hover:brightness-105 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <CalendarDays size={15} />
+                <span>
+                  {todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0
+                    ? 'Set up timetable'
+                    : "Log today's attendance"}
+                </span>
+              </button>
+            </div>
+
+            {/* TODAY'S CLASSES */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <Clock size={16} className="text-accent-blue" />
+                  <h2 className="text-base font-semibold text-text-primary">
+                    Today — {todayClasses.currentDay}
+                  </h2>
+                  {todayClasses.dayClasses.length > 0 && (
+                    <span className="text-xs font-mono-tabular text-text-muted">
+                      ({todayClasses.dayClasses.length})
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {todayClasses.dayClasses.length > 0 ? (
+                <div className="space-y-2">
+                  {todayClasses.dayClasses.map((item, idx) => {
+                    const kindTone = item.kind === 'habit' ? 'habit' : item.kind === 'occasional' ? 'occasional' : (item.isLab || item.kind === 'lab') ? 'lab' : 'theory';
+                    const isAttended = item.status === 'attended';
+                    const isAbsent = item.status === 'absent';
+                    const isBunked = item.status === 'bunked' || item.status === 'massbunk';
+                    const isCancelled = item.status === 'cancelled';
+
+                    const statusLabel = isAttended
+                      ? 'Attended'
+                      : isAbsent
+                      ? 'Absent'
+                      : isBunked
+                      ? 'Mass bunk'
+                      : isCancelled
+                      ? 'Cancelled'
+                      : 'Scheduled';
+
+                    const statusBadge = isAttended
+                      ? 'px-2.5 py-1 rounded-full bg-accent-forest-bg text-accent-forest font-semibold'
+                      : isAbsent
+                      ? 'px-2.5 py-1 rounded-full bg-caution text-ink font-semibold'
+                      : isBunked
+                      ? 'px-2.5 py-1 rounded-full bg-accent-danger-bg text-accent-danger font-semibold'
+                      : 'text-text-secondary font-medium';
+
+                    return (
+                      <button
+                        type="button"
+                        key={item.id || idx}
+                        onClick={() => setCurrentView('attendance')}
+                        className={`attendance-kind-${kindTone} w-full min-h-[72px] py-3 px-4 flex items-center justify-between gap-4 rounded-xl hover:brightness-[0.98] transition-colors cursor-pointer text-left`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[15px] font-medium text-text-primary flex flex-wrap items-center gap-2">
+                            <span>{item.subject || item.subjectName || item.title || 'Lecture'}</span>
+                            <span className={`attendance-kind-label attendance-kind-label-${kindTone}`}>{item.kind === 'habit' ? 'Habit' : item.kind === 'occasional' ? 'Occasional' : (item.isLab || item.kind === 'lab') ? 'Lab' : 'Theory'}</span>
+                          </div>
+                          <span className="text-xs font-mono-tabular text-text-secondary block mt-0.5">
+                            {[item.startTime && item.endTime ? `${item.startTime} – ${item.endTime}` : item.startTime, item.room].filter(Boolean).join(' • ')}
+                          </span>
+                        </div>
+
+                        <span className={`text-xs shrink-0 ${statusBadge}`}>
+                          {statusLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-5 px-4 rounded-lg bg-surface-sunken text-sm text-text-secondary">
+                  No classes scheduled for {todayClasses.currentDay}.
+                </div>
+              )}
+            </div>
+          </section>
+
+
         </div>
       )}
     </div>
