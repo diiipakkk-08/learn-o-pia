@@ -52,10 +52,10 @@ const formatAuthError = (err) => {
   return 'Authentication failed. Please check your credentials or network connection.';
 };
 
-export default function Auth({ setCurrentView, cinemaMode = false, onToggleTheme }) {
+export default function Auth({ setCurrentView, cinemaMode = false, initialMode = 'login', onToggleTheme }) {
   const { users, login, loginAsGuest, loginWithGoogle, registerUser, setPasswordForUser, isSupabaseLive } = useDatabase();
 
-  const [isLogin, setIsLogin] = useState(true);
+  const [isLogin, setIsLogin] = useState(initialMode !== 'signup');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');

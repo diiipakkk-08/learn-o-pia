@@ -12,22 +12,19 @@ export default function LandingPage({
   onToggleTheme
 }) {
   const { currentUser } = useDatabase();
-  const openDashboard = () => currentUser ? onEnterApp?.() : onOpenAuth?.();
-  const browseCourses = () => onBrowseCourses?.() || setCurrentView?.('learning');
+  const openDashboard = () => currentUser ? onEnterApp?.() : onOpenAuth?.('signup');
 
   return (
     <div className="min-h-screen bg-canvas text-text-primary">
-      <header className="sticky top-0 z-30 bg-surface shadow-xs">
+      <header className="landing-nav sticky top-0 z-30">
         <div className="h-16 px-4 sm:px-8 lg:px-14 2xl:px-20 flex items-center justify-between gap-4">
           <button type="button" onClick={() => setCurrentView?.('landing')} aria-label="Learnopia home" className="flex items-center gap-2.5 text-text-primary">
             <img src={cinemaMode ? '/learnopia-logo-dark-on.svg' : '/learnopia-logo-light-off.svg'} alt="" className="size-7" />
             <span className="hidden sm:inline text-lg font-bold tracking-[-0.035em]">Learnopia</span>
           </button>
           <nav aria-label="Landing page navigation" className="flex items-center gap-1 sm:gap-3">
-            <button type="button" onClick={browseCourses} className="min-h-10 px-2 sm:px-3 text-sm font-semibold text-text-secondary hover:text-text-primary">Courses</button>
-            <button type="button" onClick={() => setCurrentView?.('terms')} className="min-h-10 px-2 sm:px-3 text-sm font-semibold text-text-secondary hover:text-text-primary">Terms</button>
-            {onToggleTheme && <button type="button" onClick={onToggleTheme} aria-label={cinemaMode ? 'Switch to light theme' : 'Switch to dark theme'} className="grid size-10 place-items-center rounded-full bg-caution text-ink hover:brightness-95">{cinemaMode ? <Sun size={17} /> : <Moon size={17} />}</button>}
-            <button type="button" onClick={openDashboard} className="min-h-10 px-4 rounded-full bg-accent-ink text-text-on-dark text-sm font-semibold hover:opacity-90">{currentUser ? 'Dashboard' : 'Sign in'}</button>
+            {onToggleTheme && <button type="button" onClick={onToggleTheme} aria-label={cinemaMode ? 'Switch to light theme' : 'Switch to dark theme'} className="grid size-10 place-items-center rounded-full bg-surface-sunken text-text-primary hover:bg-surface-hover">{cinemaMode ? <Sun size={17} /> : <Moon size={17} />}</button>}
+            <button type="button" onClick={openDashboard} className="min-h-10 px-4 rounded-full bg-accent-ink text-text-on-dark text-sm font-semibold hover:opacity-90">{currentUser ? 'Dashboard' : 'Sign up'}</button>
           </nav>
         </div>
       </header>

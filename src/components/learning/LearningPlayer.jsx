@@ -43,6 +43,7 @@ export default function LearningPlayer({
   const [internalVideoIndex, setInternalVideoIndex] = useState(activeVideoIndex || 0);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [youtubeDescription, setYoutubeDescription] = useState('');
   const [syllabusFilter, setSyllabusFilter] = useState('');
 
   const currentIndex = setActiveVideoIndex !== undefined ? activeVideoIndex : internalVideoIndex;
@@ -267,6 +268,45 @@ export default function LearningPlayer({
 
   const currentVideo = videos[currentIndex] || videos[0] || {};
 
+  useEffect(() => {
+    let cancelled = false;
+    const savedDescription = String(currentVideo?.description || '').trim();
+    if (savedDescription) {
+      setYoutubeDescription(savedDescription);
+      return () => { cancelled = true; };
+    }
+    setYoutubeDescription('');
+    if (!currentVideo?.youtubeId) return () => { cancelled = true; };
+
+    const videoId = currentVideo.youtubeId;
+    const endpoints = [
+      `https://pipedapi.kavin.rocks/streams/${videoId}`,
+      `https://inv.nadeko.net/api/v1/videos/${videoId}`,
+      `https://invidious.nerdvpn.de/api/v1/videos/${videoId}`
+    ];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    Promise.any(endpoints.map(async (url) => {
+      const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('Video details unavailable');
+      const data = await response.json();
+      const description = String(data.description || data.descriptionHtml || '')
+        .replace(/<br\s*\/?\s*>/gi, '\n')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim();
+      if (!description) throw new Error('Video description unavailable');
+      return description;
+    }))
+      .then((description) => { if (!cancelled) setYoutubeDescription(description); })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+
+    return () => { cancelled = true; controller.abort(); clearTimeout(timer); };
+  }, [currentVideo?.youtubeId, currentVideo?.description]);
+
   // Sync lastPlayed to DB/context
   useEffect(() => {
     if (playlist && currentVideo && updateLastPlayed) {
@@ -307,6 +347,9 @@ export default function LearningPlayer({
               LEFT COLUMN: 16:9 Video Frame & Open Metadata
           ================================================================= */}
           <div className="lg:col-span-8 space-y-5 flex flex-col">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-text-primary leading-snug">
+              {currentVideo.title || displayCourseTitle}
+            </h1>
             {/* 16:9 Video Frame (Strictly user-initiated: autoplay=0, rel=0) */}
             <div className="relative z-0 isolate aspect-video rounded-xl overflow-hidden bg-ink border border-border-subtle">
               {cleanYtPlaylistId ? (
@@ -377,17 +420,6 @@ export default function LearningPlayer({
                 </div>
               </div>
 
-              <p className="text-xs text-text-secondary">
-                Playback starts manually via YouTube embedded controls (`youtube-nocookie.com`). End screens and provider suggestions remain governed by YouTube.
-              </p>
-
-              {/* Line 2: Lecture Title */}
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-text-primary leading-snug">
-                {currentVideo.title}
-              </h1>
-
-              <details className="player-actions">
-                <summary>Lecture actions</summary>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
@@ -427,19 +459,20 @@ export default function LearningPlayer({
                   type="button"
                   onClick={() => setShowDetails(!showDetails)}
                   aria-expanded={showDetails}
-                  className="px-3 h-10 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover flex items-center gap-1 cursor-pointer transition-colors"
+                  className="px-3 h-10 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <span>{showDetails ? 'Hide details' : 'Details'}</span>
+                  <FileText size={15} />
+                  <span>{showDetails ? 'Hide description' : 'YouTube description'}</span>
                   {showDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                 </button>
               </div>
-              </details>
 
               {showDetails && (
                 <div className="pt-3 border-t border-border-subtle space-y-2 text-sm text-text-secondary animate-fade-in">
                   <p className="leading-relaxed whitespace-pre-line">
-                    {currentVideo.description || playlist.description || `Lecture series for ${displayCourseTitle}.`}
+                    {youtubeDescription || 'No description is available for this YouTube video.'}
                   </p>
+                  <p className="text-xs text-text-muted">Playback starts manually in the YouTube player.</p>
                   <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs font-mono-tabular pt-1 text-text-muted">
                     <span><strong className="text-text-primary font-sans">Course:</strong> {displayCourseTitle}</span>
                     <span><strong className="text-text-primary font-sans">Instructor:</strong> {playlist.author || 'Faculty'}</span>

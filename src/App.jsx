@@ -70,6 +70,7 @@ function AppContent() {
   const [currentView, setCurrentView] = useState(() => {
     return localStorage.getItem('learnopia_view') || 'landing';
   });
+  const [authInitialMode, setAuthInitialMode] = useState('login');
   const [documentPath, setDocumentPath] = useState(() => window.location.pathname);
   useEffect(() => {
     const handlePathChange = () => setDocumentPath(window.location.pathname);
@@ -217,7 +218,7 @@ function AppContent() {
         <LandingPage
           setCurrentView={setCurrentView}
           onEnterApp={() => setCurrentView(currentUser ? 'my-learning' : 'auth')}
-          onOpenAuth={() => setCurrentView('auth')}
+          onOpenAuth={(mode = 'login') => { setAuthInitialMode(mode); setCurrentView('auth'); }}
           onBrowseCourses={() => setCurrentView('learning')}
           cinemaMode={cinemaMode}
           onToggleTheme={() => setCinemaMode(!cinemaMode)}
@@ -234,6 +235,7 @@ function AppContent() {
         <Suspense fallback={<PageLoading />}><GoogleAuthPage
           setCurrentView={setCurrentView}
           cinemaMode={cinemaMode}
+          initialMode={authInitialMode}
           onToggleTheme={() => setCinemaMode(!cinemaMode)}
         /></Suspense>
       </div>
@@ -458,11 +460,12 @@ const GoogleAuthPage = lazy(async () => {
     import('./components/Auth'),
   ]);
   return {
-    default: ({ setCurrentView, cinemaMode, onToggleTheme }) => (
+      default: ({ setCurrentView, cinemaMode, initialMode, onToggleTheme }) => (
       <GoogleOAuthProvider clientId={googleClientId}>
         <AuthView
           setCurrentView={setCurrentView}
           cinemaMode={cinemaMode}
+          initialMode={initialMode}
           onToggleTheme={onToggleTheme}
         />
       </GoogleOAuthProvider>

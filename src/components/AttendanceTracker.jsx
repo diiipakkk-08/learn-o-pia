@@ -39,6 +39,15 @@ import {
   Pencil
 } from 'lucide-react';
 
+const ANALYTICS_CATEGORIES = ['theory', 'lab', 'habit', 'occasional'];
+const ANALYTICS_CATEGORY_LABELS = { theory: 'Theory', lab: 'Lab', habit: 'Habit', occasional: 'Occasional' };
+const getAnalyticsCategory = (item) => item?.kind === 'habit'
+  ? 'habit'
+  : item?.kind === 'occasional'
+  ? 'occasional'
+  : (item?.isLab || item?.kind === 'lab')
+  ? 'lab'
+  : 'theory';
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const DEFAULT_ROUTINE = {
@@ -290,6 +299,19 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
   }, []);
 
   const userId = currentUser?.id || 'guest';
+  const categoryStorageKey = `learnopia_analytics_categories_${userId}`;
+  const [selectedCategories, setSelectedCategories] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(categoryStorageKey) || 'null');
+      return Array.isArray(saved) ? saved.filter((category) => ANALYTICS_CATEGORIES.includes(category)) : [...ANALYTICS_CATEGORIES];
+    } catch { return [...ANALYTICS_CATEGORIES]; }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(categoryStorageKey, JSON.stringify(selectedCategories));
+      window.dispatchEvent(new Event('learnopia_analytics_categories_updated'));
+    } catch {}
+  }, [categoryStorageKey, selectedCategories]);
   const guestDemo = useMemo(() => userId === 'guest' ? ensureGuestAttendanceDemo() : null, [userId]);
   const routineKey = `learnopia_attendance_routine_${userId}`;
   const logsKey = `learnopia_attendance_logs_${userId}`;
@@ -416,7 +438,6 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
 
   // Tab state: 'tracker' | 'routine' | 'analytics'
   const [activeTab, setActiveTab] = useState(initialTab);
-  const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 'theories' | 'labs'
   const [showEndSemModal, setShowEndSemModal] = useState(false);
   const [showStartDateModal, setShowStartDateModal] = useState(false);
   const [showAddClassForm, setShowAddClassForm] = useState(false);
@@ -1078,17 +1099,8 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
 
   // Analytics Category Counts & Filtered List
   const filteredSubjectAnalytics = useMemo(() => {
-    if (subjectFilter === 'theories') {
-      return subjectAnalytics.filter((sub) => !sub.isLab && sub.kind !== 'habit' && sub.kind !== 'occasional');
-    }
-    if (subjectFilter === 'labs') {
-      return subjectAnalytics.filter((sub) => sub.isLab || sub.kind === 'lab');
-    }
-    if (subjectFilter === 'habits' || subjectFilter === 'occasional') {
-      return subjectAnalytics.filter((sub) => sub.kind === subjectFilter);
-    }
-    return subjectAnalytics;
-  }, [subjectAnalytics, subjectFilter]);
+    return subjectAnalytics.filter((sub) => selectedCategories.includes(getAnalyticsCategory(sub)));
+  }, [subjectAnalytics, selectedCategories]);
   const unloggedSubjectCount = filteredSubjectAnalytics.filter((sub) => !sub.totalConductedCount).length;
   const visibleSubjectAnalytics = showUnloggedSubjects
     ? filteredSubjectAnalytics
@@ -1121,7 +1133,7 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
     let labAttendedPoints = 0;
     let labConductedPoints = 0;
 
-    subjectAnalytics.forEach((s) => {
+    filteredSubjectAnalytics.forEach((s) => {
       totAttendedCount += s.attendedCount;
       totAbsentCount += s.absentCount;
       totMassBunkCount += s.massbunkCount;
@@ -1133,7 +1145,8 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
       totMassBunkPoints += s.massbunkPoints;
       totConductedPoints += s.totalConductedPoints;
 
-      if (s.isLab) {
+      const category = getAnalyticsCategory(s);
+      if (category === 'lab') {
         labAttendedCount += s.attendedCount;
         labConductedCount += s.totalConductedCount;
         labAbsentCount += s.absentCount;
@@ -1141,7 +1154,7 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
 
         labAttendedPoints += s.attendedPoints;
         labConductedPoints += s.totalConductedPoints;
-      } else {
+      } else if (category === 'theory') {
         theoryAttendedCount += s.attendedCount;
         theoryConductedCount += s.totalConductedCount;
         theoryAbsentCount += s.absentCount;
@@ -1207,7 +1220,20 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
       labAttended: labAttendedCount,
       labConducted: labConductedCount
     };
-  }, [subjectAnalytics, classDurationMins]);
+  }, [filteredSubjectAnalytics, classDurationMins]);
+
+  const categoryAnalytics = useMemo(() => Object.fromEntries(
+    ANALYTICS_CATEGORIES.map((category) => {
+      const matching = subjectAnalytics.filter((item) => getAnalyticsCategory(item) === category);
+      const attended = matching.reduce((sum, item) => sum + item.attendedCount, 0);
+      const total = matching.reduce((sum, item) => sum + item.totalConductedCount, 0);
+      const absent = matching.reduce((sum, item) => sum + item.absentCount, 0);
+      const massbunk = matching.reduce((sum, item) => sum + item.massbunkCount, 0);
+      const pointsAttended = matching.reduce((sum, item) => sum + item.attendedPoints, 0);
+      const pointsTotal = matching.reduce((sum, item) => sum + item.totalConductedPoints, 0);
+      return [category, { attended, total, absent, massbunk, pointsAttended, pointsTotal }];
+    })
+  ), [subjectAnalytics]);
 
   // Synchronize official attendance analytics to localStorage & entire app
   useEffect(() => {
@@ -1222,6 +1248,8 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
         theoryPct: overallStats.theoryPct,
         labPct: overallStats.labPct,
         hoursStudiedText: overallStats.hoursStudiedText,
+        categories: categoryAnalytics,
+        selectedCategories,
         updatedAt: Date.now()
       };
       try {
@@ -1231,7 +1259,7 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
         console.warn('Failed to cache attendance analytics:', err);
       }
     }
-  }, [overallStats, userId]);
+  }, [overallStats, categoryAnalytics, selectedCategories, userId]);
 
   const handleExportAttendanceJson = () => {
     try {
@@ -2050,11 +2078,29 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-navy p-5 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-surface-sunken px-4 py-3">
+            <legend className="sr-only">Include categories in attendance analytics</legend>
+            <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Include</span>
+            {ANALYTICS_CATEGORIES.map((category) => (
+              <label key={category} className="inline-flex items-center gap-2 min-h-9 text-sm font-medium text-text-secondary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedCategories.includes(category)}
+                  onChange={() => setSelectedCategories((current) => current.includes(category)
+                    ? current.filter((entry) => entry !== category)
+                    : [...current, category])}
+                  className="size-4 accent-[var(--accent-ink)]"
+                />
+                {ANALYTICS_CATEGORY_LABELS[category]}
+              </label>
+            ))}
+          </fieldset>
+
+          <div className="rounded-2xl bg-[#29292B] p-5 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold uppercase tracking-[0.08em] text-white/75">
-                  Semester attendance · 75% target
+                  {selectedCategories.length === ANALYTICS_CATEGORIES.length ? 'Semester attendance' : selectedCategories.length ? 'Selected categories' : 'No categories selected'} · 75% target
                 </span>
                 {overallStats.totConductedCount > 0 && (
                   <StatusLabel className="border-0" tone={overallStats.pct < 75 ? 'caution' : 'neutral'}>
@@ -2074,7 +2120,7 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
                 </>
               ) : (
                 <p className="text-base font-medium text-white pt-1">
-                  Log a class to see attendance here.
+                  {selectedCategories.length === 0 ? 'Select a category to see attendance.' : 'Log a class to see attendance here.'}
                 </p>
               )}
             </div>
@@ -2094,21 +2140,31 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
           </div>
 
           <section aria-label="Attendance breakdown" className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
               <article className="rounded-xl bg-accent-blue-bg p-4 sm:p-5">
                 <p className="text-xs font-semibold uppercase tracking-[0.07em] text-accent-blue">Theory attendance</p>
-                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{overallStats.theoryPct === null ? '—' : `${overallStats.theoryPct}%`}</p>
-                <p className="text-sm text-text-secondary">{overallStats.theoryAttendedCount} of {overallStats.theoryConductedCount} sessions</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{categoryAnalytics.theory.total ? `${Math.round(categoryAnalytics.theory.attended / categoryAnalytics.theory.total * 100)}%` : '—'}</p>
+                <p className="text-sm text-text-secondary">{categoryAnalytics.theory.attended} of {categoryAnalytics.theory.total} sessions</p>
               </article>
               <article className="rounded-xl bg-accent-forest-bg p-4 sm:p-5">
                 <p className="text-xs font-semibold uppercase tracking-[0.07em] text-accent-forest">Lab attendance</p>
-                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{overallStats.labPct === null ? '—' : `${overallStats.labPct}%`}</p>
-                <p className="text-sm text-text-secondary">{overallStats.labAttendedCount} of {overallStats.labConductedCount} sessions</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{categoryAnalytics.lab.total ? `${Math.round(categoryAnalytics.lab.attended / categoryAnalytics.lab.total * 100)}%` : '—'}</p>
+                <p className="text-sm text-text-secondary">{categoryAnalytics.lab.attended} of {categoryAnalytics.lab.total} sessions</p>
               </article>
-              <article className="rounded-xl bg-caution p-4 sm:p-5 text-ink">
-                <p className="text-xs font-semibold uppercase tracking-[0.07em]">Time in class</p>
-                <p className="mt-2 text-[28px] font-semibold tracking-tight font-mono-tabular">{overallStats.hoursStudiedText}</p>
-                <p className="text-sm opacity-80">From attended class points</p>
+              <article className="rounded-xl bg-accent-plum-bg p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.07em] text-accent-plum">Habit completion</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{categoryAnalytics.habit.total ? `${Math.round(categoryAnalytics.habit.attended / categoryAnalytics.habit.total * 100)}%` : '—'}</p>
+                <p className="text-sm text-text-secondary">{categoryAnalytics.habit.attended} of {categoryAnalytics.habit.total} sessions</p>
+              </article>
+              <article className="rounded-xl bg-accent-gold-bg p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.07em] text-accent-gold">Occasional work</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{categoryAnalytics.occasional.total ? `${Math.round(categoryAnalytics.occasional.attended / categoryAnalytics.occasional.total * 100)}%` : '—'}</p>
+                <p className="text-sm text-text-secondary">{categoryAnalytics.occasional.attended} of {categoryAnalytics.occasional.total} sessions</p>
+              </article>
+              <article className="rounded-xl bg-surface-sunken p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.07em] text-text-secondary">Productivity time</p>
+                <p className="mt-2 text-[28px] font-semibold tracking-tight text-text-primary font-mono-tabular">{overallStats.hoursStudiedText}</p>
+                <p className="text-sm text-text-secondary">From attended sessions</p>
               </article>
             </div>
 
@@ -2119,7 +2175,7 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
                 { label: 'Absent', value: overallStats.totAbsentCount, tone: 'bg-accent-danger-bg text-accent-danger' },
                 { label: 'Mass bunks', value: overallStats.totMassBunkCount, tone: 'bg-caution text-ink' },
                 { label: 'Cancelled', value: overallStats.totCancelledCount, tone: 'bg-accent-blue-bg text-accent-blue' },
-                { label: 'No-bunk score', value: overallStats.totConductedCount ? `${overallStats.pctWithoutMassBunks}%` : '—', tone: 'bg-navy text-white' },
+                { label: 'No-bunk score', value: overallStats.totConductedCount ? `${overallStats.pctWithoutMassBunks}%` : '—', tone: 'bg-surface-sunken text-text-primary' },
                 { label: 'Points attended', value: `${overallStats.totAttendedPoints} / ${overallStats.totConductedPoints}`, tone: 'bg-surface text-text-primary' },
               ].map((metric) => (
                 <article key={metric.label} className={`min-h-[100px] rounded-xl p-4 flex flex-col justify-between ${metric.tone}`}>
@@ -2158,40 +2214,6 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold text-text-primary">Subject breakdown</h2>
 
-              <div className="inline-flex items-center gap-1 rounded-full bg-surface-sunken p-1">
-                <button
-                  type="button"
-                  onClick={() => setSubjectFilter('all')}
-                  aria-pressed={subjectFilter === 'all'}
-                  className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${
-                    subjectFilter === 'all' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubjectFilter('theories')}
-                  aria-pressed={subjectFilter === 'theories'}
-                  className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${
-                    subjectFilter === 'theories' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  Theory
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubjectFilter('labs')}
-                  aria-pressed={subjectFilter === 'labs'}
-                  className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${
-                    subjectFilter === 'labs' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  Labs
-                </button>
-                <button type="button" onClick={() => setSubjectFilter('habits')} aria-pressed={subjectFilter === 'habits'} className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${subjectFilter === 'habits' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'}`}>Habits</button>
-                <button type="button" onClick={() => setSubjectFilter('occasional')} aria-pressed={subjectFilter === 'occasional'} className={`px-3.5 min-h-11 rounded-full text-sm font-medium cursor-pointer transition-colors ${subjectFilter === 'occasional' ? 'bg-accent-ink text-text-on-dark' : 'text-text-secondary hover:text-text-primary'}`}>Occasional</button>
-              </div>
             </div>
 
             {unloggedSubjectCount > 0 && (
@@ -2204,9 +2226,10 @@ export default function AttendanceTracker({ initialTab = 'tracker' }) {
             {visibleSubjectAnalytics.length === 0 ? (
               <div className="py-10 px-5 rounded-xl bg-surface-sunken text-center space-y-1">
                 <p className="text-base font-medium text-text-primary">
-                  {unloggedSubjectCount > 0 ? 'No sessions logged yet' : subjectFilter === 'labs'
+                  {selectedCategories.length === 0 ? 'Select at least one category' : unloggedSubjectCount > 0 ? 'No sessions logged yet'
+                    : selectedCategories.length === 1 && selectedCategories[0] === 'lab'
                     ? 'No lab subjects'
-                    : subjectFilter === 'theories'
+                    : selectedCategories.length === 1 && selectedCategories[0] === 'theory'
                     ? 'No theory subjects'
                     : 'No subjects tracked yet'}
                 </p>

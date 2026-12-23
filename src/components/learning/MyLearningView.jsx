@@ -47,6 +47,16 @@ import {
 import { resolveCourseBanner, resolveCourseLectureCount } from '../../utils/courseMetadata';
 import { ensureGuestAttendanceDemo } from '../../utils/guestAttendanceDemo';
 
+const ANALYTICS_CATEGORIES = ['theory', 'lab', 'habit', 'occasional'];
+const ANALYTICS_CATEGORY_LABELS = { theory: 'Theory', lab: 'Lab', habit: 'Habit', occasional: 'Occasional' };
+const analyticsCategoryFor = (item) => item?.kind === 'habit'
+  ? 'habit'
+  : item?.kind === 'occasional'
+  ? 'occasional'
+  : (item?.isLab || item?.kind === 'lab')
+  ? 'lab'
+  : 'theory';
+
 export default function MyLearningView({
   setCurrentView,
   setSelectedPlaylistId,
@@ -64,6 +74,22 @@ export default function MyLearningView({
 
   const userId = currentUser?.id || 'guest';
   const guestDemo = useMemo(() => userId === 'guest' ? ensureGuestAttendanceDemo() : null, [userId]);
+  const [analyticsCategories, setAnalyticsCategories] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`learnopia_analytics_categories_${userId}`) || 'null');
+      return Array.isArray(saved) ? saved.filter((category) => ANALYTICS_CATEGORIES.includes(category)) : [...ANALYTICS_CATEGORIES];
+    } catch { return [...ANALYTICS_CATEGORIES]; }
+  });
+  const toggleAnalyticsCategory = (category) => {
+    const next = analyticsCategories.includes(category)
+      ? analyticsCategories.filter((entry) => entry !== category)
+      : [...analyticsCategories, category];
+    setAnalyticsCategories(next);
+    try {
+      localStorage.setItem(`learnopia_analytics_categories_${userId}`, JSON.stringify(next));
+      window.dispatchEvent(new Event('learnopia_analytics_categories_updated'));
+    } catch {}
+  };
 
   // Enrolled subjects & courses from DB
   const enrolledSubjectCourses = useMemo(() => {
@@ -160,6 +186,15 @@ export default function MyLearningView({
 
   // User Attendance Metrics (100% synchronized with AttendanceTracker analytics)
   const attendanceMetrics = useMemo(() => {
+    try {
+      const cached = JSON.parse(localStorage.getItem(`learnopia_attendance_analytics_${userId}`) || 'null');
+      if (cached?.categories) {
+        const attended = analyticsCategories.reduce((sum, category) => sum + (Number(cached.categories[category]?.attended) || 0), 0);
+        const total = analyticsCategories.reduce((sum, category) => sum + (Number(cached.categories[category]?.total) || 0), 0);
+        return { ...calculateAttendanceMetrics(attended, total, 0.75), attended, total };
+      }
+    } catch {}
+
     // 1. First, check if AttendanceTracker has broadcasted its official analytics
     const liveSummary = getLiveAttendanceSummary(userId);
     if (liveSummary) {
@@ -202,7 +237,7 @@ export default function MyLearningView({
       attended,
       total
     };
-  }, [userId, attendanceSyncVersion]);
+  }, [userId, attendanceSyncVersion, analyticsCategories]);
 
   // Timetable Routine Management & Today's Schedule
   const [userRoutine, setUserRoutine] = useState(() => {
@@ -291,6 +326,10 @@ export default function MyLearningView({
 
     return { currentDay, dayClasses: classesWithStatus };
   }, [userRoutine, userId, attendanceSyncVersion]);
+  const visibleTodayClasses = useMemo(
+    () => todayClasses.dayClasses.filter((item) => analyticsCategories.includes(analyticsCategoryFor(item))),
+    [todayClasses, analyticsCategories]
+  );
 
   // =================================================================
   // 4 FIXED ROOT FOLDERS SYSTEM: Academic, Docs, Links, Personal
@@ -1216,19 +1255,16 @@ export default function MyLearningView({
                     type="button"
                     onClick={handleResumeHero}
                     aria-label={`Resume ${activeHero.title}`}
-                    className="relative w-28 sm:w-40 aspect-video rounded-lg overflow-hidden shrink-0 cursor-pointer border border-border-subtle"
+                    className="relative w-[72px] sm:w-40 aspect-video rounded-lg overflow-hidden shrink-0 cursor-pointer border border-border-subtle"
                   >
                     <CourseCover title={activeHero.title} category={activeHero.moduleTitle} thumbnailUrl={activeHero.thumbnail} compact />
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-text-secondary">
-                      Pick up where you left off
-                    </p>
-                    <h2 className="text-xl font-semibold tracking-tight text-text-primary mt-1">
+                    <h2 className="text-base sm:text-lg font-semibold tracking-tight text-text-primary line-clamp-1">
                       {activeHero.title}
                     </h2>
-                    <p className="text-sm text-text-secondary mt-0.5 truncate">
+                    <p className="text-sm text-text-secondary mt-0.5 line-clamp-1">
                       {activeHero.moduleTitle}
                     </p>
                   </div>
@@ -1239,7 +1275,8 @@ export default function MyLearningView({
                   onClick={handleResumeHero}
                   className="btn btn-primary shrink-0"
                 >
-                  <span>Resume course</span>
+                  <span className="sm:hidden">Resume</span>
+                  <span className="hidden sm:inline">Resume course</span>
                   <ArrowRight size={15} />
                 </button>
               </div>
@@ -1367,12 +1404,24 @@ export default function MyLearningView({
                   </button>
                 </div>
 
+                <fieldset className="mt-4">
+                  <legend className="text-xs font-medium text-text-muted mb-2">Include in overview</legend>
+                  <div className="flex flex-wrap gap-x-3 gap-y-2">
+                    {ANALYTICS_CATEGORIES.map((category) => (
+                      <label key={category} className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary cursor-pointer">
+                        <input type="checkbox" checked={analyticsCategories.includes(category)} onChange={() => toggleAnalyticsCategory(category)} className="size-4 accent-[var(--accent-ink)]" />
+                        {ANALYTICS_CATEGORY_LABELS[category]}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
                 {attendanceMetrics.total > 0 ? (
                   <>
                     <div className="grid grid-cols-3 gap-2.5 mt-5">
                       <div className="rounded-xl bg-surface p-3">
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">Attendance</p>
-                        <p className="mt-1 text-xl font-bold font-mono-tabular text-text-primary">{attendanceMetrics.percentage}%</p>
+                        <p className="mt-1 text-xl font-bold font-mono-tabular text-text-primary">{attendanceMetrics.percentage === '—' ? '—' : `${attendanceMetrics.percentage}%`}</p>
                       </div>
                       <div className="rounded-xl bg-surface p-3">
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">Attended</p>
@@ -1403,7 +1452,7 @@ export default function MyLearningView({
                             attendanceMetrics.isSafe ? 'bg-accent-forest' : 'bg-accent-danger'
                           }`}
                           style={{
-                            width: `${Math.min(100, Math.max(5, parseFloat(attendanceMetrics.percentage) || 0))}%`
+                            width: `${attendanceMetrics.total > 0 ? Math.min(100, Math.max(5, parseFloat(attendanceMetrics.percentage) || 0)) : 0}%`
                           }}
                         />
                       </div>
@@ -1426,12 +1475,12 @@ export default function MyLearningView({
 
               <button
                 type="button"
-                onClick={() => setCurrentView(todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0 ? 'timetable' : 'attendance')}
+                onClick={() => setCurrentView(visibleTodayClasses.length === 0 && attendanceMetrics.total === 0 ? 'timetable' : 'attendance')}
                 className="w-full min-h-[46px] px-4 rounded-lg bg-accent-plum hover:brightness-105 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
                 <CalendarDays size={15} />
                 <span>
-                  {todayClasses.dayClasses.length === 0 && attendanceMetrics.total === 0
+                  {visibleTodayClasses.length === 0 && attendanceMetrics.total === 0
                     ? 'Set up timetable'
                     : "Log today's attendance"}
                 </span>
@@ -1446,17 +1495,17 @@ export default function MyLearningView({
                   <h2 className="text-base font-semibold text-text-primary">
                     Today — {todayClasses.currentDay}
                   </h2>
-                  {todayClasses.dayClasses.length > 0 && (
+                  {visibleTodayClasses.length > 0 && (
                     <span className="text-xs font-mono-tabular text-text-muted">
-                      ({todayClasses.dayClasses.length})
+                      ({visibleTodayClasses.length})
                     </span>
                   )}
                 </div>
               </div>
 
-              {todayClasses.dayClasses.length > 0 ? (
+              {visibleTodayClasses.length > 0 ? (
                 <div className="space-y-2">
-                  {todayClasses.dayClasses.map((item, idx) => {
+                  {visibleTodayClasses.map((item, idx) => {
                     const kindTone = item.kind === 'habit' ? 'habit' : item.kind === 'occasional' ? 'occasional' : (item.isLab || item.kind === 'lab') ? 'lab' : 'theory';
                     const isAttended = item.status === 'attended';
                     const isAbsent = item.status === 'absent';
@@ -1507,7 +1556,7 @@ export default function MyLearningView({
                 </div>
               ) : (
                 <div className="py-5 px-4 rounded-lg bg-surface-sunken text-sm text-text-secondary">
-                  No classes scheduled for {todayClasses.currentDay}.
+                  {analyticsCategories.length ? `No classes scheduled for ${todayClasses.currentDay}.` : 'Select a category to show today’s sessions.'}
                 </div>
               )}
             </div>
